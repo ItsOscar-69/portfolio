@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.ts';
 
 test('HTML-in-canvas is available when switched on', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'html-in-canvas', 'runs only in the html-in-canvas project');

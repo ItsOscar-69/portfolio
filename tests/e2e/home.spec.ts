@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.ts';
 import { projects } from '../../src/content/projects.ts';
 import { chapterLabel } from '../../src/content/format.ts';
 import { basePath } from '../../site.config.mjs';

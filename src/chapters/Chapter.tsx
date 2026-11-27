@@ -17,7 +17,7 @@ export function Chapter({ project, index }: { project: Project; index: number })
         </p>
         <h2 className="text-4xl leading-tight md:text-7xl" style={FONTS[project.font]}>{title}</h2>
         <p className="mt-4 max-w-2xl text-lg md:text-2xl">{hook}</p>
-        <Link href={`/projects/${id}/`} className="mt-8 inline-block rounded-full border border-white/60 px-6 py-3 hover:bg-white/10 focus-visible:bg-white/10">Open project →</Link>
+        <Link href={`/projects/${id}/`} prefetch={false} className="mt-8 inline-block rounded-full border border-white/60 px-6 py-3 hover:bg-white/10 focus-visible:bg-white/10">Open project →</Link>
       </div>
     </section>
   );

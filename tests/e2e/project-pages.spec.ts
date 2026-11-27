@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.ts';
 import { readFileSync } from 'node:fs';
 import { projects } from '../../src/content/projects.ts';
 import { formatMonth, statusLabel } from '../../src/content/format.ts';

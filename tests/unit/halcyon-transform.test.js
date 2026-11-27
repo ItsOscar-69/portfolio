@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { swapFonts, lockForm, rewriteFontCss, labelRailMark } from '../../tools/lib/halcyon-transform.mjs';
+import { swapFonts, lockForm, rewriteFontCss, labelRailMark, linkIcon } from '../../tools/lib/halcyon-transform.mjs';
 
 const head = `<head>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -47,4 +47,10 @@ it('keeps only woff2 sources and lists the files to copy', () => {
 it('puts the rail mark\'s visible text at the start of its label', () => {
   const html = '<a class="rail__mark" href="#sec-01" aria-label="Halcyon Somatics, back to top">H/S</a>';
   expect(labelRailMark(html)).toContain('aria-label="H/S: Halcyon Somatics, back to top"');
+});
+
+it('links the site icon with a path that holds under any base path', () => {
+  const out = linkIcon('<title>HALCYON</title><meta name="x">');
+  expect(out).toContain('<link rel="icon" href="../favicon.svg"');
+  expect(out.indexOf('</title>')).toBeLessThan(out.indexOf('rel="icon"'));
 });

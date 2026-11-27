@@ -8,8 +8,10 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/michroma/400.css';
 import '@fontsource/big-shoulders-display/900';
 import './globals.css';
+import { withBase } from '../src/lib/base.ts';
 
-export const metadata: Metadata = { title: 'Portfolio' };
+// Next doesn't put the base path on metadata icons, so it goes through withBase().
+export const metadata: Metadata = { title: 'Portfolio', icons: { icon: withBase('/favicon.svg') } };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

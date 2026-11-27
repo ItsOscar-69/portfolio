@@ -12,7 +12,7 @@ export function About() {
       <ul className="mt-10 max-w-xl divide-y divide-[var(--hairline)] border-y border-[var(--hairline)]">
         {projects.map((p) => (
           <li key={p.id} className="flex items-baseline justify-between gap-4 py-3">
-            <Link href={`/projects/${p.id}/`} className="underline-offset-4 hover:underline focus-visible:underline">{p.title}</Link>
+            <Link href={`/projects/${p.id}/`} prefetch={false} className="underline-offset-4 hover:underline focus-visible:underline">{p.title}</Link>
             <span className="font-mono text-sm text-[var(--muted)]">{formatMonthShort(p.date)}</span>
           </li>
         ))}

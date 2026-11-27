@@ -30,3 +30,9 @@ export function rewriteFontCss(css, prefix) {
 export function labelRailMark(html) {
   return html.replace('aria-label="Halcyon Somatics, back to top"', 'aria-label="H/S: Halcyon Somatics, back to top"');
 }
+
+// The page has no icon of its own, so the browser asks for /favicon.ico and gets a 404. The path is relative to
+// /halcyon/, so it holds under any base path.
+export function linkIcon(html) {
+  return html.replace('</title>', '</title>\n  <link rel="icon" href="../favicon.svg" type="image/svg+xml">');
+}
