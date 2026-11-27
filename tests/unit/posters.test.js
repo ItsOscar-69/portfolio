@@ -1,9 +1,9 @@
 import { it, expect } from 'vitest';
 import fs from 'node:fs';
 import sharp from 'sharp';
-import { projects } from '../../src/content/projects.js';
+import { projects } from '../../src/content/projects.ts';
 
-const ids = ['hero', ...projects.map((p) => p.id), 'next'];
+const ids = ['hero', ...projects.map((p) => p.id)];
 
 it('has a landscape and a portrait poster for every scene (run `npm run posters` after adding a project)', () => {
   const missing = ids.flatMap((id) => [`${id}.webp`, `${id}-portrait.webp`]).filter((f) => !fs.existsSync(`public/posters/${f}`));

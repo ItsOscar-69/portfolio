@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { NUM_LEDS } from '../lib/led/maths.js';
-import { sharedPlayer } from '../lib/led/player.js';
-import { damp } from '../lib/motion.js';
+import { NUM_LEDS } from '../../lib/led/maths.js';
+import { sharedPlayer } from '../../lib/led/player.js';
+import { damp } from '../../lib/motion.js';
 
 // Oscar's 20-LED strip on a gentle curve, lit frame by frame by the port of his boot.py (src/lib/led/). Each LED is
 // an instanced sphere in the colour boot.py computes, with a soft halo; the stage's bloom (high and mid tiers)

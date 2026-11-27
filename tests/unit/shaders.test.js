@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true })
-  .flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.js$/.test(e.name) ? [path.join(dir, e.name)] : []));
+  .flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.(js|ts|tsx)$/.test(e.name) ? [path.join(dir, e.name)] : []));
 
 it('every literal smoothstep in the shaders has its edges in rising order', () => {
   const bad = [];

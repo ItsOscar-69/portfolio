@@ -1,6 +1,6 @@
 // Turns every stroked shape in an SVG into a polyline (points in the SVG's own units),
 // using the browser's SVG geometry API. Fill-only shapes and text are skipped.
-import { splitAtJumps } from '../../lib/polyline.js';
+import { splitAtJumps } from './polyline.js';
 
 const SHAPES = 'path, line, polyline, polygon, circle, ellipse, rect';
 

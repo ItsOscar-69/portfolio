@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { mulberry32 } from '../lib/rng.js';
-import { particleCount } from '../lib/tier.js';
-import { parseLayerManifest } from '../lib/layer-manifest.js';
-import { damp } from '../lib/motion.js';
+import { mulberry32 } from '../../lib/rng.js';
+import { particleCount } from '../../lib/tier.js';
+import { parseLayerManifest } from '../../lib/layer-manifest.js';
+import { damp } from '../../lib/motion.js';
 
 // An "exploded print": a design's layers float apart along Z and slide together into the finished piece.
 const STACK_HEIGHT = 2.0; // world units for the full canvas height
