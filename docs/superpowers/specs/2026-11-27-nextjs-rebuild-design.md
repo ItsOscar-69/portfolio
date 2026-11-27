@@ -118,12 +118,12 @@ Sections alternate picture right, then picture left. A section with no picture r
 
 | Project | The idea | Who did what | What's inside | How it was made |
 |---|---|---|---|---|
-| HALCYON SOMATICS | `shot-hero` (the hero and its decrypting headline) | `shot-seraph` (SERAPH-9 and its spec plate) | `screen-poster` (a still of the start-up sequence) | none |
+| HALCYON SOMATICS | `shot-hero` (the hero and its decrypting headline) | `shot-seraph` (SERAPH-9 and its spec plate) | `shot-terms` (the "Terms of installation" panels and type) | none |
 | ASCII Mirror | `cover` (the ASCII look) | `pi-camera` (my printed mount with the camera in it) | `pi-top` (the Pi 5 with the AI HAT+) | `demo-poster` (the Windows demo Claude Code wrote first) |
 | Pico Light Show | `cover` (the strip mid-comet) | the chapter poster `posters/pico-light-show` | a code excerpt from `boot.py`: the PIO driver for the WS2812 strip. The exact lines are picked in the plan by reading the file | none |
 | DEAD TIRED | `on-black` (the design on a black shirt) | `layers/06-skeleton` (my cut-out, coloured skeleton on its own) | `mockup` (tee mockup) | `alt-stump` (the alternative version, with the stump left in) |
 
-`shot-terms` isn't needed as a picture, because the terms appear as live HTML in HALCYON's Try it section.
+`screen-poster` isn't used: it shows the 3D body, the same image as the opening poster, so it's deleted along with the video. The terms also appear as live HTML in HALCYON's Try it section. The screenshot shows the original page's design, and the live HTML is for reading.
 
 Each page uses at most one Canvas UI page effect (§6.2). The rest of the page stays calm.
 
@@ -263,7 +263,7 @@ All of this comes from approved copy and from what Oscar said on 27 Nov 2026. Os
 
 - The project pages use the existing WebPs: HALCYON's three screens, the DEAD TIRED shirt, mockup and stump version, the Pico illustration, and the ASCII cover and model poster.
 - They also use the three Pi photos: top, side and camera. Each is cropped close to the build, converted with `npm run to-webp` (metadata stripped) and published as `pi-top`, `pi-side` and `pi-camera` in `public/projects/ascii-mirror/`. The raw files stay outside the repo, listed in `sources.local.json`.
-- The videos are deleted: `screen.mp4` and `demo.mp4`. So are their tools: `video:halcyon`, `video:ascii` and `ffmpeg-static`. Their posters may stay as stills.
+- The videos are deleted: `screen.mp4` and `demo.mp4`. So are their tools: `video:halcyon`, `video:ascii` and `ffmpeg-static`. `demo-poster` stays as a still. `screen-poster` is deleted (see the table above).
 
 ## 6. Effects
 
