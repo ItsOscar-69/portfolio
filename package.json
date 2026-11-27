@@ -7,6 +7,7 @@
   },
   "scripts": {
     "halcyon": "node tools/halcyon.mjs",
+    "draco": "node tools/copy-draco.mjs",
     "model:pi": "node tools/publish-model.mjs",
     "media": "node tools/copy-sources.mjs && node tools/halcyon.mjs && node tools/covers.mjs && node tools/capture-halcyon.mjs && node tools/publish-media.mjs && node tools/publish-layers.mjs && node tools/publish-model.mjs && node tools/check-media.mjs",
     "layers:dead-tired": "node tools/publish-layers.mjs",
@@ -42,6 +43,7 @@
     "@gltf-transform/functions": "4.5.1",
     "@playwright/test": "1.61.1",
     "axe-core": "4.14.0",
+    "draco3dgltf": "1.5.9",
     "ffmpeg-static": "5.2.0",
     "meshoptimizer": "0.25.0",
     "sharp": "0.32.6",
