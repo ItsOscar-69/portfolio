@@ -8,6 +8,11 @@ export function formatMonth(date: string): string {
   return `${MONTHS[Number(month) - 1]} ${year}`;
 }
 
+export function formatMonthShort(date: string): string {
+  const [year, month] = date.split('-');
+  return `${MONTHS[Number(month) - 1].slice(0, 3)} ${year}`;
+}
+
 export const chapterLabel = (index0: number, date: string): string =>
   `${String(index0 + 1).padStart(2, '0')} · ${formatMonth(date)}`;
 

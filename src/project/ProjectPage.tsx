@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react';
-import type { FontKey, Project, SectionPicture as SectionPictureData } from '../content/types.ts';
+import type { Project, SectionPicture as SectionPictureData } from '../content/types.ts';
 import { chapterLabel } from '../content/format.ts';
+import { FONTS } from '../site/fonts.ts';
 import { Poster } from '../site/Poster.tsx';
 import { TopBar } from '../site/TopBar.tsx';
 import { Credit } from './Credit.tsx';
@@ -11,13 +11,6 @@ import { SectionPicture } from './SectionPicture.tsx';
 import { Timeline } from './Timeline.tsx';
 import { TryIt } from './TryIt.tsx';
 
-const FONTS: Record<FontKey, CSSProperties> = {
-  michroma: { fontFamily: 'var(--font-michroma)' },
-  mono: { fontFamily: 'var(--font-mono)' },
-  hanken: { fontFamily: 'var(--font-sans)' },
-  'big-shoulders': { fontFamily: 'var(--font-big-shoulders)', fontWeight: 900 },
-};
-
 export function ProjectPage({ project, index, next }: { project: Project; index: number; next: Project }) {
   const { id, pictures } = project;
   const paragraphs = project.summary.split(/\n\s*\n/);
@@ -26,7 +19,7 @@ export function ProjectPage({ project, index, next }: { project: Project; index:
     <div style={{ backgroundColor: project.colour.tint }} className="min-h-screen text-[var(--text)]">
       <main>
       <div className="relative">
-        <Poster id={id} className="block h-[60vh] w-full object-cover" />
+        <Poster id={id} loading="eager" className="block h-[60vh] w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80" />
         <div className="absolute inset-x-0 top-0"><TopBar back /></div>
         <div className="absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-5 pb-8 md:px-10">
