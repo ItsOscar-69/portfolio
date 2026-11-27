@@ -10,6 +10,9 @@ test('shows the opening, one chapter per project, and About this site', async ({
   await expect(page.locator('section[data-chapter] h2')).toHaveText(projects.map((p) => p.title));
   await expect(page.getByText('Four things I made with Claude Code in 2026, and who did what')).toBeVisible();
   await expect(page.getByTestId('project-count')).toHaveText(`${projects.length} projects`);
+  const h1 = page.locator('#opening h1');
+  await expect(h1).toHaveText('Built with Claude Code');
+  await expect(h1).toHaveClass(/sr-only/);
   for (const p of projects) {
     const ch = page.locator(`section[data-chapter="${p.id}"]`);
     await expect(ch.getByTestId('chapter-label')).toHaveText(chapterLabel(projects.indexOf(p), p.date));
