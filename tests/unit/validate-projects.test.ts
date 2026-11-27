@@ -1,7 +1,8 @@
 import { it, expect } from 'vitest';
 import { validateProjects } from '../../src/content/validate.ts';
+import type { ValidateIo } from '../../src/content/validate.ts';
 
-const io = { fileExists: () => true, lineCount: () => 400 };
+const io: ValidateIo = { fileExists: () => true, lineCount: () => 400 };
 
 const make = (over: Record<string, unknown> = {}) => ({
   id: 'one', title: 'One', hook: 'h', date: '2026-09', status: 'done', tags: ['a'], font: 'mono',

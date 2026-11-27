@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+/* The site is dark only. */
+:root {
+  --bg: #050607;
+  --text: #ecedef;
+  --muted: #a3a5ad;
+  --hairline: rgba(255,255,255,.1);
+  --font-sans: 'Hanken Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --font-michroma: 'Michroma', var(--font-sans);
+  --font-big-shoulders: 'Big Shoulders Display', var(--font-sans);
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
