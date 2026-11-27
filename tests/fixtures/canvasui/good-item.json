@@ -1,0 +1,11 @@
+{
+  "name": "fake-item",
+  "type": "registry:component",
+  "files": [
+    {
+      "path": "components/canvasui/Fake.tsx",
+      "type": "registry:component",
+      "content": "export function Fake() {\n  return null;\n}\n"
+    }
+  ]
+}

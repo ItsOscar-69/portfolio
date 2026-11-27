@@ -1,0 +1,6 @@
+{
+  "name": "evil-item",
+  "files": [
+    { "path": "components/canvasui/../../evil.tsx", "content": "export const x = 1;\n" }
+  ]
+}

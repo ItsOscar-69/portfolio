@@ -1,0 +1,6 @@
+{
+  "name": "outside-item",
+  "files": [
+    { "path": "app/page.tsx", "content": "export default function P() { return null; }\n" }
+  ]
+}

@@ -23,7 +23,9 @@
     "serve": "node tools/serve.mjs out 4173",
     "preview:phone": "npm run build && node tools/serve.mjs out 4173 --host",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "postinstall": "node tools/canvasui.mjs",
+    "canvasui": "node tools/canvasui.mjs"
   },
   "dependencies": {
     "@fontsource/big-shoulders-display": "5.3.0",

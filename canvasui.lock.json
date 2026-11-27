@@ -1,0 +1,22 @@
+{
+  "items": {
+    "particle-object-react": {
+      "components/canvasui/ParticleObject.tsx": "b3ec05f1e184019baa42ac136c669834d6252970f643f65dee35e14baafc844d"
+    },
+    "chrome-object-react": {
+      "components/canvasui/ChromeObject.tsx": "2afb93e926be0dd2d6c2be70bc9c89ffad698d81e15aadf0a006ff7230fe8d3a"
+    },
+    "ascii-object-react": {
+      "components/canvasui/AsciiObject.tsx": "87c429b7ed5e15ef278c8de26833ba2c67c37cbca607b53866df050197a6a254"
+    },
+    "decrypt-reveal-react": {
+      "components/canvasui/DecryptReveal.tsx": "386725c4e11cbe666a92f990a36f4157b172ccf164b0a68e2bf5d230ed1c9276"
+    },
+    "ascii-sweep-react": {
+      "components/canvasui/AsciiSweep.tsx": "012f3ff7adad7a2349baf7c6ce0005ee0bb58ab91b3564f675ec96bee38677bd"
+    },
+    "peel-react": {
+      "components/canvasui/Peel.tsx": "e24a7ab861ca70b98b3efb20a22a350cc6172587dbaf34b2e6367d3d956f86a9"
+    }
+  }
+}

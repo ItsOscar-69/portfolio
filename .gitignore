@@ -40,3 +40,6 @@ public/draco/
 out/
 next-env.d.ts
 *.tsbuildinfo
+
+# Canvas UI components (fetched at install, never committed)
+components/canvasui/
