@@ -1,36 +1,42 @@
-# Every push to main runs the checks and the build. The Pages deploy job runs
-# only when the workflow is started by hand (Actions → Run workflow).
+# A push to any branch runs the checks and the build (for /portfolio), and checks
+# that no URL misses the base path. Only a manual run (Actions → Run workflow)
+# deploys to Pages.
 name: Check and build
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: ${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
-        env:
-          FFMPEG_BIN: /bin/true
       - run: npm run check
       - run: npm run check:media
       - run: npm test
       - run: npm run build
+        env:
+          BASE_PATH: /portfolio
+      - run: npm run check:base
+        env:
+          BASE_PATH: /portfolio
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: dist
+          path: out
   deploy:
     if: github.event_name == 'workflow_dispatch'
     needs: build

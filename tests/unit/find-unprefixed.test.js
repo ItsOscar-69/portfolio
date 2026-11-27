@@ -1,0 +1,40 @@
+import { it, expect } from 'vitest';
+import { findUnprefixed } from '../../tools/lib/find-unprefixed.mjs';
+
+const base = '/portfolio';
+
+it('flags a root-relative URL that misses the base path', () => {
+  expect(findUnprefixed('<img src="/posters/hero.webp">', base)).toEqual(['/posters/hero.webp']);
+});
+
+it('accepts URLs that carry the base path', () => {
+  expect(findUnprefixed('<img src="/portfolio/posters/hero.webp">', base)).toEqual([]);
+  expect(findUnprefixed('<a href="/portfolio/">', base)).toEqual([]);
+});
+
+it('ignores absolute, protocol-relative and fragment URLs', () => {
+  expect(findUnprefixed('<a href="https://github.com/x">', base)).toEqual([]);
+  expect(findUnprefixed('<a href="//cdn.example">', base)).toEqual([]);
+  expect(findUnprefixed('<a href="#about">', base)).toEqual([]);
+  expect(findUnprefixed('<a href="mailto:a@b.c">', base)).toEqual([]);
+  expect(findUnprefixed('<img src="data:image/png;base64,AAAA">', base)).toEqual([]);
+});
+
+it('checks each URL inside a srcset', () => {
+  expect(findUnprefixed('<source srcset="/portfolio/a.webp 1x, /b.webp 2x">', base)).toEqual(['/b.webp']);
+});
+
+it('checks iframes, posters and link tags', () => {
+  expect(findUnprefixed('<iframe src="/halcyon/index.html">', base)).toEqual(['/halcyon/index.html']);
+  expect(findUnprefixed('<video poster="/p.webp">', base)).toEqual(['/p.webp']);
+  expect(findUnprefixed('<link rel="preload" href="/portfolio/_next/a.js">', base)).toEqual([]);
+});
+
+it('does not mistake a longer path for the base path', () => {
+  expect(findUnprefixed('<a href="/portfolio-x/">', base)).toEqual(['/portfolio-x/']);
+});
+
+it('ignores only the same-origin preconnect Next.js writes', () => {
+  expect(findUnprefixed('<link rel="preconnect" href="/" crossorigin=""/>', base)).toEqual([]);
+  expect(findUnprefixed('<link rel="preconnect" href="/x"/>', base)).toEqual(['/x']);
+});

@@ -15,6 +15,7 @@
     "check": "node tools/check-content.mts",
     "to-webp": "node tools/to-webp.mjs",
     "check:media": "node tools/check-media.mjs",
+    "check:base": "node tools/check-base.mjs",
     "check:history": "node tools/check-history.mjs",
     "predev": "npm run draco",
     "dev": "next dev",
