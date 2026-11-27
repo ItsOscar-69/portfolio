@@ -12,10 +12,14 @@ const TYPES = {
 // Serves the files in `dir` at `base` ('' or like /portfolio), with a folder's index.html for its URL.
 export function createHandler(dir, { base = '' } = {}) {
   const root = path.resolve(dir);
-  return (req, res) => {
-    const url = new URL(req.url, 'http://x');
+  const handle = (req, res) => {
+    let url;
     let pathname;
-    try { pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end('bad request'); return; }
+    try {
+      url = new URL(req.url, 'http://x');
+      pathname = decodeURIComponent(url.pathname);
+    } catch { res.writeHead(400).end('bad request'); return; } // a malformed escape, or a path like //
+    if (pathname.includes('\0')) { res.writeHead(400).end('bad request'); return; } // fs throws on a NUL
     if (base) {
       if (pathname !== base && !pathname.startsWith(`${base}/`)) { res.writeHead(404).end('not found'); return; }
       pathname = pathname.slice(base.length);
@@ -32,6 +36,13 @@ export function createHandler(dir, { base = '' } = {}) {
       res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
       res.end(body);
     });
+  };
+  // Nothing may throw out of a request: an uncaught error would stop the whole server.
+  return (req, res) => {
+    try { handle(req, res); } catch {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    }
   };
 }
 

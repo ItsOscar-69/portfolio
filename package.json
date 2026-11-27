@@ -21,7 +21,7 @@
     "prebuild": "npm run draco",
     "build": "next build",
     "serve": "node tools/serve.mjs out 4173",
-    "preview:phone": "next build && node tools/serve.mjs out 4173 --host",
+    "preview:phone": "npm run build && node tools/serve.mjs out 4173 --host",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
