@@ -58,7 +58,7 @@ One long scroll with a fixed particle stage behind it (§4). From top to bottom:
 1. **Top bar** (always visible): the wordmark "Oscar" on the left. On the right, a "Projects" button that opens the chapter menu.
 2. **Opening.**
    - The words BUILT WITH CLAUDE CODE are made of particles. They assemble as the page loads and scatter away from the cursor, then spring back.
-   - Beneath them sits one line: "Four things I made with Claude Code in 2026, and who did what". The number comes from the project list.
+   - No line of text beneath them. Oscar dropped the "Four things I made with Claude Code in 2026, and who did what" line on 28 Nov 2026.
    - Bottom left: "4 projects" in mono. Bottom centre: a "Scroll" cue.
 3. **Four chapters**, one screen each, in list order. Each chapter shows:
    - its big visual (§6);
@@ -227,6 +227,7 @@ Each chapter has a target point set, sampled deterministically with a seeded RNG
   - `pictures`: `{ idea?, credit?, inside?, timeline? }`. Each is an image `{ src, alt, caption }` or a code excerpt `{ code: 'boot.py', lines: [from, to], caption }`;
   - `demo`: which live demo (§3.3);
   - `homeEffect` and `pageEffect`: which effect (§6);
+  - `homeSrc`: the asset a Canvas UI home effect draws, required for `chrome-object` and `ascii-object`. HALCYON's is the filled body silhouette, and ASCII Mirror's is the Draco Pi model. Added in the milestone 2 plan;
   - `shape`: the source for §4.2.
 
 The list is validated when the site is built, and by a unit test, as `validate.js` does now. Every file the list names must exist (`npm run check`).
@@ -272,7 +273,7 @@ All of this comes from approved copy and from what Oscar said on 27 Nov 2026. Os
 | Chapter | Rest effect | Notes |
 |---|---|---|
 | Opening | Canvas UI **Particle Object**, from an image of the words | Styled to match the stage particles (point size, colours), so the hand-off is seamless |
-| HALCYON | Canvas UI **Chrome Object**, from `body-wireframe.svg` | Reflections follow the cursor. Tested first in milestone 1. If it doesn't read as a body, Oscar's alternative is **Wireframe Object**, and Oscar decides |
+| HALCYON | Canvas UI **Chrome Object**, from a new filled body silhouette SVG made in milestone 2 | Reflections follow the cursor. The milestone 1 test fed it the stroke-only `body-wireframe.svg`, and it drew only the four filled joint circles, because Chrome Object extrudes filled shapes. Oscar chose the filled chrome body on 28 Nov 2026. The silhouette keeps the wireframe's outline and pose, so the particle hand-off still lands on the same body |
 | ASCII Mirror | Canvas UI **ASCII Object**, from a Draco copy of the Pi model (§7.3) | `colored` on, turning slowly and following the cursor |
 | Pico | Our own `pico` world: the `boot.py` port with bloom | No Canvas UI |
 | DEAD TIRED | Our own `layers` world | No Canvas UI. The layers shift against each other with the pointer |

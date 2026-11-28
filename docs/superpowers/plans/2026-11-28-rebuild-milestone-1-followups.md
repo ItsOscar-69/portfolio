@@ -6,7 +6,7 @@ These are the findings the task reviews and the whole-branch review of milestone
 
 - **three and @types/three are pinned at 0.185.0, not 0.181.0.** Canvas UI's ChromeObject only type-checks from 0.185, where `ShapePath.toShapes()` takes no argument. Spec §7.1 says three follows what Canvas UI needs.
 - **HTML-in-canvas:** Edge 158 has it on by default, and the `html-in-canvas` Playwright project's flag isn't what turns it on there.
-- **Chrome Object needs filled shapes.** From the stroke-only `body-wireframe.svg` it renders four chrome balls, one per filled joint circle. Oscar chooses HALCYON's chapter effect before milestone 2.
+- **Chrome Object needs filled shapes.** From the stroke-only `body-wireframe.svg` it renders four chrome balls, one per filled joint circle. Oscar chose the filled chrome body on 28 Nov 2026, so milestone 2 makes a filled body silhouette SVG for it, traced from the wireframe's outline and pose (spec §6.1).
 - **ASCII Object** renders the Draco Pi model in colour. Its only requests are local: the GLB, `draco_wasm_wrapper.js` and `draco_decoder.wasm`.
 - **Base path in Git Bash:** Git Bash rewrites `BASE_PATH=/portfolio` into a Windows path. Use PowerShell, or `MSYS_NO_PATHCONV=1`.
 - **Analytics:** CI sets `NEXT_TELEMETRY_DISABLED=1`. Turning it off on a local machine is Oscar's call: `npx next telemetry disable`.
@@ -34,7 +34,7 @@ These are the findings the task reviews and the whole-branch review of milestone
 - **`base.test.ts`:** a test with `NEXT_PUBLIC_BASE_PATH` unset.
 - **Tailwind v4:** scope its source scan with `source()`. It currently reads the whole repo.
 - **Opening:**
-  - put the "Four things…" line beneath the particle words;
+  - the "Four things…" line is gone (Oscar, 28 Nov 2026), so nothing sits beneath the particle words;
   - test that the sr-only h1 really is hidden (a 1 px box);
   - tidy the footer grid;
   - move the badge span out of the label `<p>`.
