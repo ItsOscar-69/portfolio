@@ -12,12 +12,12 @@ export default function Home() {
   return (
     <>
       <TopBar />
-      <HomeClient items={ITEMS} tints={TINTS} />
       <main>
         <Opening />
         {projects.map((p, i) => <Chapter key={p.id} project={p} index={i} />)}
         <About />
       </main>
+      <HomeClient items={ITEMS} tints={TINTS} />
     </>
   );
 }

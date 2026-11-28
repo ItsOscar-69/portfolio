@@ -7,6 +7,7 @@ import { currentIndex, restIndex, stopTarget } from '../lib/home-scroll.ts';
 import type { SectionBox } from '../lib/home-scroll.ts';
 import { tintAt } from '../lib/colour.ts';
 import { homeStore } from './home-store.ts';
+import { ChapterIndex } from './ChapterIndex.tsx';
 import { ChapterMenu } from './ChapterMenu.tsx';
 import type { MenuItem } from './ChapterMenu.tsx';
 import { scrollToY, setLenis } from './scroll-to.ts';
@@ -89,5 +90,10 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
     };
   }, [tints]);
 
-  return <ChapterMenu items={items} />;
+  return (
+    <>
+      <ChapterMenu items={items} />
+      <ChapterIndex />
+    </>
+  );
 }
