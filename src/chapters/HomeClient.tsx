@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import { currentIndex, restIndex, stopTarget } from '../lib/home-scroll.ts';
@@ -11,11 +11,16 @@ import { ChapterIndex } from './ChapterIndex.tsx';
 import { ChapterMenu } from './ChapterMenu.tsx';
 import type { MenuItem } from './ChapterMenu.tsx';
 import { scrollToY, setLenis } from './scroll-to.ts';
+import { StageHost } from './StageHost.tsx';
 
 export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[] }) {
+  // Reduced motion is only known in the browser, so the stage is added after mount (never server-rendered).
+  const [motion, setMotion] = useState(false);
+
   useEffect(() => {
     const html = document.documentElement;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setMotion(!reduced);
     const els = Array.from(document.querySelectorAll<HTMLElement>('[data-section]'));
     let raf = 0;
 
@@ -92,6 +97,7 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
 
   return (
     <>
+      {motion && <StageHost />}
       <ChapterMenu items={items} />
       <ChapterIndex />
     </>
