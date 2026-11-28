@@ -15,6 +15,7 @@ export function Opening() {
       <div data-ui className="relative z-10 grid grid-cols-3 items-end px-5 pb-6 font-mono text-sm md:px-10">
         <span data-testid="project-count">{`${projects.length} projects`}</span>
         <span className="text-center text-[var(--muted)]">Scroll</span>
+        <span aria-hidden="true" />
       </div>
     </section>
   );

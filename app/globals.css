@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "../app";
+@source "../src";
 
 /* The site is dark only. */
 :root {
@@ -26,3 +28,10 @@ body {
 /* Home page layers: text and scrims let the pointer through to the effects beneath. */
 [data-scrim], [data-ui] { pointer-events: none; }
 [data-ui] :is(a, button, h1, h2, h3, h4, p) { pointer-events: auto; }
+
+/* Chapter text: sized by width and by screen height, so a phone on its side still fits. */
+.chapter-title { font-size: clamp(1.5rem, min(9vw, 10svh), 4.5rem); }
+.chapter-hook { font-size: clamp(0.9rem, 2.6svh, 1.5rem); }
+@media (min-width: 1024px) {
+  .chapter-title { font-size: clamp(2rem, min(5vw, 11svh), 5.5rem); }
+}
