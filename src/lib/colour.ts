@@ -2,6 +2,9 @@ import { sectionCentres } from './home-scroll.ts';
 import type { SectionBox } from './home-scroll.ts';
 
 function parseHex(hex: string): [number, number, number] {
+  if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) {
+    throw new Error(`blendHex: expected '#rrggbb', got ${JSON.stringify(hex)}`);
+  }
   const n = parseInt(hex.replace('#', ''), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
@@ -14,20 +17,23 @@ function toHex(r: number, g: number, b: number): string {
 export function blendHex(a: string, b: string, t: number): string {
   const [ar, ag, ab] = parseHex(a);
   const [br, bg, bb] = parseHex(b);
+  t = Math.min(Math.max(t, 0), 1);
   return toHex(ar + (br - ar) * t, ag + (bg - ag) * t, ab + (bb - ab) * t);
 }
 
 /** Background tint, blended between section centres; the end tints hold beyond the ends. */
 export function tintAt(scrollY: number, vh: number, sections: SectionBox[], tints: string[]): string {
   const centres = sectionCentres(sections);
+  if (!centres.length || !tints.length) return tints[0] ?? '#000000';
+  const tint = (i: number) => tints[Math.min(i, tints.length - 1)];
   const centre = scrollY + vh / 2;
-  if (centre <= centres[0]) return tints[0];
+  if (centre <= centres[0]) return tint(0);
   const last = centres.length - 1;
-  if (centre >= centres[last]) return tints[last];
+  if (centre >= centres[last]) return tint(last);
   let i = 0;
   while (i < last - 1 && centres[i + 1] <= centre) i += 1;
   const t = (centre - centres[i]) / (centres[i + 1] - centres[i]);
-  return blendHex(tints[i], tints[i + 1], t);
+  return blendHex(tint(i), tint(i + 1), t);
 }
 
 /** Mean of the lit LEDs (brightest channel > 24), scaled so its brightest channel is 255; null when none is lit. */
