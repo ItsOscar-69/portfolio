@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { validateProjects } from '../../src/content/validate.ts';
 import type { ValidateIo } from '../../src/content/validate.ts';
 
@@ -57,4 +57,26 @@ it('reserves the page ids', () => {
   for (const id of ['top', 'opening', 'about', 'main', 'chapter-menu', 'projects']) {
     expect(validateProjects([make({ id })], io).length).toBeGreaterThan(0);
   }
+});
+
+it("rejects a code excerpt name that isn't a plain file name", () => {
+  const code = (name: string) => ({ inside: { code: name, lines: [1, 2], caption: 'cap' } });
+  expect(validateProjects([make({ pictures: code('boot.py') })], io)).toEqual([]);
+  for (const bad of ['../boot.py', 'sub/boot.py', 'a\b.py', '..']) {
+    const errors = validateProjects([make({ pictures: code(bad) })], io);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('"pictures.inside.code" must be a plain file name');
+  }
+});
+
+it("reads each code file's line count once", () => {
+  const lineCount = vi.fn(() => 400);
+  validateProjects([make({ pictures: { inside: { code: 'boot.py', lines: [1, 900], caption: 'cap' } } })], { fileExists: () => true, lineCount });
+  expect(lineCount).toHaveBeenCalledTimes(1);
+});
+
+it('reports malformed lists without throwing', () => {
+  expect(validateProjects([null], io)).toEqual(['project 1: must be an object']);
+  expect(validateProjects([{}], io)).toContain('project 1: "id" is required and must be text');
+  expect(validateProjects([make({ pictures: 'x' })], io).join('\n')).toContain('"pictures" must be an object');
 });

@@ -43,3 +43,7 @@ next-env.d.ts
 
 # Canvas UI components (fetched at install, never committed)
 components/canvasui/
+
+# Local agent and design-tool files
+/AGENTS.md
+.impeccable/

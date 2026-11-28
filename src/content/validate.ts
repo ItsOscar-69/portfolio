@@ -73,13 +73,15 @@ export function validateProjects(projects: unknown, io: ValidateIo): string[] {
         if ('code' in pic) {
           if (key === 'timeline') fail(`"${at}" must be an image, not a code excerpt`);
           if (!isText(pic.code)) { fail(`"${at}.code" must be a file name`); continue; }
+          if (!/^[A-Za-z0-9_.-]+$/.test(pic.code) || pic.code.includes('..')) { fail(`"${at}.code" must be a plain file name`); continue; }
           const file = `projects/${id}/${pic.code}`;
           if (!io.fileExists(file)) { fail(`"${at}" file not found: public/${file}`); continue; }
           const lines = pic.lines;
           if (!Array.isArray(lines) || lines.length !== 2 || !lines.every(Number.isInteger) || lines[0] < 1 || lines[0] > lines[1]) {
             fail(`"${at}.lines" must be [first, last] line numbers`);
-          } else if (lines[1] > io.lineCount(file)) {
-            fail(`"${at}.lines" goes past the end of ${pic.code} (${io.lineCount(file)} lines)`);
+          } else {
+            const total = io.lineCount(file);
+            if (lines[1] > total) fail(`"${at}.lines" goes past the end of ${pic.code} (${total} lines)`);
           }
         } else {
           if (!isText(pic.alt)) fail(`"${at}.alt" is required and must be text`);

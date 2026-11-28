@@ -57,6 +57,10 @@ export function checkLock(items, lock) {
       if (!seen.has(p)) errors.push(`${item.name}: ${p} is locked but was not provided`);
     }
   }
+  const names = new Set(items.map((i) => i.name));
+  for (const name of Object.keys(locked)) {
+    if (!names.has(name)) errors.push(`${name}: locked but not in ITEMS`);
+  }
   return errors;
 }
 
@@ -77,9 +81,11 @@ export function makeLock(items) {
   return out;
 }
 
-export function upToDate(root, lock) {
+export function upToDate(root, lock, items = ITEMS) {
+  const locked = lock?.items ?? {};
+  if (items.some((name) => !locked[name])) return false;
   let count = 0;
-  for (const files of Object.values(lock?.items ?? {})) {
+  for (const files of Object.values(locked)) {
     for (const [p, hash] of Object.entries(files)) {
       const full = join(root, p);
       if (!existsSync(full)) return false;
@@ -90,9 +96,32 @@ export function upToDate(root, lock) {
   return count > 0;
 }
 
+// Offline check: hashes the local files against the lock. Never fetches.
+export function verify(root, lock, items = ITEMS) {
+  const errors = [];
+  const locked = lock?.items ?? {};
+  for (const name of items) {
+    if (!locked[name]) errors.push(`${name}: not in canvasui.lock.json`);
+  }
+  for (const [name, files] of Object.entries(locked)) {
+    if (!items.includes(name)) errors.push(`${name}: locked but not in ITEMS`);
+    for (const [p, hash] of Object.entries(files)) {
+      const full = join(root, p);
+      if (!existsSync(full)) errors.push(`${name}: ${p} is missing`);
+      else if (sha256(readFileSync(full, 'utf8')) !== hash) errors.push(`${name}: ${p} does not match its fingerprint`);
+    }
+  }
+  return errors;
+}
+
 export async function main({ root, lockPath, fetchImpl = fetch, update = false }) {
   let lock = null;
-  if (existsSync(lockPath)) lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  try {
+    if (existsSync(lockPath)) lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  } catch (err) {
+    console.error(`Canvas UI: could not read canvasui.lock.json: ${err.message}`);
+    return 1;
+  }
   if (!update && lock && upToDate(root, lock)) {
     console.log('Canvas UI: up to date');
     return 0;
