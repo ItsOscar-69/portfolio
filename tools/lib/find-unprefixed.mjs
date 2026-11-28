@@ -17,10 +17,13 @@ export function findUnprefixed(html, basePath) {
   // The one exemption: Next.js itself writes <link rel="preconnect" href="/" crossorigin> (a hardcoded same-origin
   // hint, no file in it). Any other preconnect, or any other href, is still checked.
   html = html.replace(/<link\b(?=[^>]*\brel=["']?preconnect["']?)(?=[^>]*\bhref="\/")[^>]*>/gi, '');
-  for (const m of html.matchAll(/\s(src|href|poster|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+  for (const m of html.matchAll(/\s(src|href|poster|srcset|imagesrcset|style)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
     const name = m[1].toLowerCase();
     const value = (m[2] ?? m[3]).trim();
-    const urls = name === 'srcset' ? value.split(',').map((c) => c.trim().split(/\s+/)[0]) : [value];
+    let urls;
+    if (name === 'srcset' || name === 'imagesrcset') urls = value.split(',').map((c) => c.trim().split(/\s+/)[0]);
+    else if (name === 'style') urls = [...value.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s]*))\s*\)/gi)].map((u) => (u[1] ?? u[2] ?? u[3]).trim());
+    else urls = [value];
     for (const u of urls) if (u && misses(u, basePath)) hits.push(u);
   }
   return hits;

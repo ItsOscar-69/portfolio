@@ -38,3 +38,19 @@ it('ignores only the same-origin preconnect Next.js writes', () => {
   expect(findUnprefixed('<link rel="preconnect" href="/" crossorigin=""/>', base)).toEqual([]);
   expect(findUnprefixed('<link rel="preconnect" href="/x"/>', base)).toEqual(['/x']);
 });
+
+it('flags single-quoted, uppercase and bare-root URLs', () => {
+  expect(findUnprefixed("<img src='/a.webp'>", base)).toEqual(['/a.webp']);
+  expect(findUnprefixed('<IMG SRC="/a.webp">', base)).toEqual(['/a.webp']);
+  expect(findUnprefixed('<a href="/">', base)).toEqual(['/']);
+});
+
+it('checks url(...) inside style attributes', () => {
+  expect(findUnprefixed('<div style="background:url(/x.webp)">', base)).toEqual(['/x.webp']);
+  expect(findUnprefixed(`<div style="background:url('/x.webp')">`, base)).toEqual(['/x.webp']);
+  expect(findUnprefixed(`<div style="background:url('/portfolio/x.webp')">`, base)).toEqual([]);
+});
+
+it('checks imagesrcset like srcset', () => {
+  expect(findUnprefixed('<link rel="preload" imagesrcset="/a.webp 1x, /portfolio/b.webp 2x">', base)).toEqual(['/a.webp']);
+});

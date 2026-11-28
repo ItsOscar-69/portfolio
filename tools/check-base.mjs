@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { findUnprefixed } from './lib/find-unprefixed.mjs';
+import { findSourceMaps } from './lib/find-source-maps.mjs';
 
 const basePath = process.env.BASE_PATH ?? '';
 if (!basePath) {
@@ -25,6 +26,15 @@ if (!fs.existsSync('out')) {
 
 let bad = 0;
 const files = htmlFiles('out');
+if (files.length === 0) {
+  console.error('out/ has no .html files. Run the build first.');
+  process.exit(1);
+}
+const maps = findSourceMaps('out');
+if (maps.length) {
+  console.error(`source maps would publish Canvas UI's source: ${maps.join(', ')}`);
+  process.exit(1);
+}
 for (const file of files) {
   for (const url of findUnprefixed(fs.readFileSync(file, 'utf8'), basePath)) {
     console.error(`${file}: ${url}`);
