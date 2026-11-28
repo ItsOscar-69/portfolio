@@ -8,7 +8,9 @@ import type { Page } from '@playwright/test';
 test('shows the opening, one chapter per project, and About this site', async ({ page }) => {
   await page.goto('');
   await expect(page.locator('section[data-chapter]')).toHaveCount(projects.length);
-  for (const p of projects) await expect(page.locator(`section[data-chapter="${p.id}"]`).getByRole('heading', { level: 2, name: p.title })).toHaveCount(1);
+  const titles = page.locator('section[data-chapter] h2');
+  await expect(titles).toHaveCount(projects.length);
+  for (const [i, p] of projects.entries()) await expect(titles.nth(i)).toHaveAccessibleName(p.title);
   await expect(page.getByText(/things I made with Claude Code/)).toHaveCount(0);
   await expect(page.getByTestId('project-count')).toHaveText(`${projects.length} projects`);
   const h1 = page.locator('#opening h1');

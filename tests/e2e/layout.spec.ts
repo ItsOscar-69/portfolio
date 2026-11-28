@@ -123,12 +123,14 @@ test('the badge sits beside the label, not inside it', async ({ page }) => {
   expect(await label.evaluate((l, b) => l.parentElement === b!.parentElement && !l.contains(b), bh)).toBe(true);
 });
 
+const titleOf = (id: string) => projects.find((p) => p.id === id)!.title;
+
 test('Open project and Next project lead to the right pages', async ({ page }) => {
   await page.goto('');
   await page.locator('section[data-chapter="halcyon-somatics"]').getByRole('link', { name: 'Open project' }).click();
   await expect(page).toHaveURL(new RegExp(`${basePath}/projects/halcyon-somatics/$`));
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(titleOf('halcyon-somatics'));
   await page.getByRole('link', { name: /Next project/ }).click();
   await expect(page).toHaveURL(new RegExp(`${basePath}/projects/ascii-mirror/$`));
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(titleOf('ascii-mirror'));
 });
