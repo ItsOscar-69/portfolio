@@ -150,8 +150,10 @@ describe('canvasui fetcher', () => {
   });
 
   it('fetchItem rejects backslash and absolute paths', async () => {
+    const windows = 'components\\canvasui\\X.tsx';
+    expect(windows).toContain('\\');
     const bad = (path) => ({ files: [{ path, content: 'x' }] });
-    await expect(fetchItem('x', fakeFetch(bad('components\canvasui\X.tsx')))).rejects.toThrow(/outside/);
+    await expect(fetchItem('x', fakeFetch(bad(windows)))).rejects.toThrow(/outside/);
     await expect(fetchItem('x', fakeFetch(bad('/etc/x.tsx')))).rejects.toThrow(/outside/);
   });
 });

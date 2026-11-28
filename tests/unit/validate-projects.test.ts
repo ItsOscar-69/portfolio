@@ -62,7 +62,8 @@ it('reserves the page ids', () => {
 it("rejects a code excerpt name that isn't a plain file name", () => {
   const code = (name: string) => ({ inside: { code: name, lines: [1, 2], caption: 'cap' } });
   expect(validateProjects([make({ pictures: code('boot.py') })], io)).toEqual([]);
-  for (const bad of ['../boot.py', 'sub/boot.py', 'a\b.py', '..']) {
+  for (const bad of ['../boot.py', 'sub/boot.py', 'a\\b.py', '..']) {
+    expect(bad.includes('..') || bad.includes('/') || bad.includes('\\')).toBe(true);
     const errors = validateProjects([make({ pictures: code(bad) })], io);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('"pictures.inside.code" must be a plain file name');
