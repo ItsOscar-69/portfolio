@@ -45,6 +45,12 @@ export function validateProjects(projects: unknown, io: ValidateIo): string[] {
     if (!isText(p.homeEffect) || !HOME_EFFECTS.includes(p.homeEffect)) fail(`"homeEffect" must be one of: ${HOME_EFFECTS.join(', ')}`);
     if (!isText(p.pageEffect) || !PAGE_EFFECTS.includes(p.pageEffect)) fail(`"pageEffect" must be one of: ${PAGE_EFFECTS.join(', ')}`);
 
+    if (p.homeEffect === 'chrome-object' || p.homeEffect === 'ascii-object' || p.homeSrc !== undefined) {
+      if (!isText(p.homeSrc)) fail('"homeSrc" is required for chrome-object and ascii-object, and must be a path');
+      else if (p.homeSrc.startsWith('/')) fail('"homeSrc" must not start with a slash');
+      else if (!io.fileExists(p.homeSrc)) fail(`"homeSrc" file not found: public/${p.homeSrc}`);
+    }
+
     const colour = p.colour;
     for (const key of ['accent', 'tint']) {
       const value = isObject(colour) ? colour[key] : undefined;

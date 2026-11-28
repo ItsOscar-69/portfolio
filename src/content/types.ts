@@ -13,7 +13,8 @@ export interface Project {
   headline: string; summary: string; idea: string; inside: string;
   credit: { me: string; claude: string }; timeline: string[];
   pictures: { idea?: SectionPicture; credit?: SectionPicture; inside?: SectionPicture; timeline?: Picture };
-  demo: Demo; homeEffect: HomeEffect; pageEffect: PageEffect; shape: Shape;
+  demo: Demo; homeEffect: HomeEffect; homeSrc?: string; // homeSrc is relative to public/, no leading slash; required for chrome-object and ascii-object
+  pageEffect: PageEffect; shape: Shape;
   links?: { label: string; href: string }[];
 }
 export const isCode = (p: SectionPicture): p is CodeExcerpt => 'code' in p;

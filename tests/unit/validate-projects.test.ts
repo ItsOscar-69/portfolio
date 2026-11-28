@@ -81,3 +81,14 @@ it('reports malformed lists without throwing', () => {
   expect(validateProjects([{}], io)).toContain('project 1: "id" is required and must be text');
   expect(validateProjects([make({ pictures: 'x' })], io).join('\n')).toContain('"pictures" must be an object');
 });
+
+it('homeSrc is required for chrome-object and ascii-object', () => {
+  one({ homeEffect: 'chrome-object' }, 'homeSrc');
+  one({ homeEffect: 'ascii-object' }, 'homeSrc');
+  expect(validateProjects([make({ homeEffect: 'pico' })], io)).toEqual([]);
+  expect(validateProjects([make({ homeEffect: 'chrome-object', homeSrc: 'projects/one/body.svg' })], io)).toEqual([]);
+});
+it('homeSrc must exist and must not start with a slash', () => {
+  one({ homeEffect: 'chrome-object', homeSrc: '/projects/one/body.svg' }, 'slash');
+  one({ homeEffect: 'ascii-object', homeSrc: 'projects/one/body.glb' }, 'file not found', { fileExists: (p) => p !== 'projects/one/body.glb', lineCount: () => 400 });
+});
