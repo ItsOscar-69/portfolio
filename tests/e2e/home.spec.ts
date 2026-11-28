@@ -3,6 +3,7 @@ import { projects } from '../../src/content/projects.ts';
 import { chapterLabel } from '../../src/content/format.ts';
 import { basePath } from '../../site.config.mjs';
 import { violations } from './axe.ts';
+import type { Page } from '@playwright/test';
 
 test('shows the opening, one chapter per project, and About this site', async ({ page }) => {
   await page.goto('');
@@ -42,3 +43,109 @@ for (const [name, size, reduced] of [
     expect(await violations(page)).toEqual([]);
   });
 }
+
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+const topOf = (page: Page, id: string) => page.locator(`#${id}`).evaluate((el) => el.getBoundingClientRect().top);
+
+// Poll until scrollY has been the same for several frames.
+async function settle(page: Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let last = -1;
+    let same = 0;
+    const tick = () => {
+      same = window.scrollY === last ? same + 1 : 0;
+      last = window.scrollY;
+      if (same >= 8) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+}
+
+async function ready(page: Page) {
+  await page.goto('');
+  await expect(page.locator('html')).toHaveAttribute('data-tint', 'live');
+}
+
+test('the arrow keys and Page keys move one section at a time', async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press('ArrowDown');
+  await settle(page);
+  expect(Math.abs(await topOf(page, 'halcyon-somatics'))).toBeLessThanOrEqual(2);
+  await page.keyboard.press('PageDown');
+  await settle(page);
+  expect(Math.abs(await topOf(page, 'ascii-mirror'))).toBeLessThanOrEqual(2);
+  await page.keyboard.press('ArrowUp');
+  await settle(page);
+  expect(Math.abs(await topOf(page, 'halcyon-somatics'))).toBeLessThanOrEqual(2);
+  for (let i = 0; i < 4; i += 1) { await page.keyboard.press('ArrowDown'); await settle(page); }
+  expect(Math.abs(await topOf(page, 'about'))).toBeLessThanOrEqual(2);
+  const y = await scrollY(page);
+  await page.keyboard.press('ArrowDown');
+  await settle(page);
+  expect(Math.abs((await scrollY(page)) - y)).toBeLessThanOrEqual(1);
+});
+
+test('the keys are ignored while the menu is open', async ({ page }) => {
+  await ready(page);
+  await page.getByRole('button', { name: 'Projects' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('PageDown');
+  await settle(page);
+  expect(await scrollY(page)).toBe(0);
+});
+
+test('the Projects button opens the chapter menu', async ({ page }) => {
+  await ready(page);
+  const button = page.getByRole('button', { name: 'Projects' });
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('link')).toContainText([...projects.map((p) => p.title), 'About this site']);
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('dialog'))).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await page.getByRole('dialog').getByRole('link', { name: 'DEAD TIRED' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await settle(page);
+  expect(Math.abs(await topOf(page, 'dead-tired'))).toBeLessThanOrEqual(2);
+});
+
+test('the background follows the scroll', async ({ page }) => {
+  await ready(page);
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const centreOf = (id: string) => page.locator(`#${id}`).evaluate((el) => el.getBoundingClientRect().top + window.scrollY + el.getBoundingClientRect().height / 2 - window.innerHeight / 2);
+  const a = await centreOf('halcyon-somatics');
+  const b = await centreOf('ascii-mirror');
+  await page.evaluate((y) => window.scrollTo(0, y), a);
+  await settle(page);
+  await expect.poll(bg).toBe('rgb(6, 16, 18)');
+  await page.evaluate((y) => window.scrollTo(0, y), (a + b) / 2);
+  await settle(page);
+  await page.waitForTimeout(100);
+  const mid = await bg();
+  expect(mid).not.toBe('rgb(6, 16, 18)');
+  expect(mid).not.toBe('rgb(5, 10, 7)');
+});
+
+test('the top bar stays on screen', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await settle(page);
+  await expect(page.getByRole('link', { name: 'Oscar' })).toBeInViewport();
+});
+
+test('reduced motion turns smooth scrolling off', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  expect(await page.evaluate(() => document.documentElement.classList.contains('lenis'))).toBe(false);
+  await page.keyboard.press('ArrowDown');
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  expect(Math.abs(await topOf(page, 'halcyon-somatics'))).toBeLessThanOrEqual(2);
+});

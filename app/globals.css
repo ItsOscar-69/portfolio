@@ -18,3 +18,11 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
 }
+
+/* Home page: the tint follows the scroll, so sections go transparent over it. */
+[data-tint='live'] body { background: var(--tint, var(--bg)); }
+[data-tint='live'] [data-section] { background-color: transparent !important; }
+
+/* Home page layers: text and scrims let the pointer through to the effects beneath. */
+[data-scrim], [data-ui] { pointer-events: none; }
+[data-ui] :is(a, button, h1, h2, h3, h4, p) { pointer-events: auto; }

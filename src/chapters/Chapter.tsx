@@ -7,10 +7,13 @@ import { Poster } from '../site/Poster.tsx';
 export function Chapter({ project, index }: { project: Project; index: number }) {
   const { id, title, hook, badge, colour } = project;
   return (
-    <section id={id} data-chapter={id} style={{ backgroundColor: colour.tint }} className="relative flex min-h-screen items-end overflow-hidden">
-      <Poster id={id} className="absolute inset-0 h-full w-full object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/30" />
-      <div className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-24 md:px-10 md:pb-16">
+    <section id={id} data-chapter={id} data-section={id} data-effect="off" style={{ backgroundColor: colour.tint }} className="relative flex min-h-screen items-end overflow-hidden">
+      <div data-poster className="absolute inset-0 z-0">
+        <Poster id={id} className="absolute inset-0 h-full w-full object-cover" />
+      </div>
+      <div data-effect-slot aria-hidden="true" className="absolute inset-0 z-[6]" />
+      <div data-scrim className="absolute inset-0 z-[7] bg-gradient-to-t from-black/90 via-black/60 to-black/30" />
+      <div data-ui className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-24 md:px-10 md:pb-16">
         <p className="mb-3 flex items-center gap-3 font-mono text-sm" style={{ color: colour.accent }}>
           <span data-testid="chapter-label">{chapterLabel(index, project.date)}</span>
           {badge && <span data-testid="badge" className="rounded-full border border-current px-2 py-0.5 text-xs">{badge}</span>}
