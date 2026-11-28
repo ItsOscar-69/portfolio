@@ -54,3 +54,12 @@ it('checks url(...) inside style attributes', () => {
 it('checks imagesrcset like srcset', () => {
   expect(findUnprefixed('<link rel="preload" imagesrcset="/a.webp 1x, /portfolio/b.webp 2x">', base)).toEqual(['/a.webp']);
 });
+
+it('decodes HTML entities in attribute values before parsing (React escapes quotes)', () => {
+  expect(findUnprefixed('<div style="background:url(&#x27;/x.webp&#x27;)">', base)).toEqual(['/x.webp']);
+  expect(findUnprefixed('<div style="background:url(&quot;/x.webp&quot;)">', base)).toEqual(['/x.webp']);
+  expect(findUnprefixed('<div style="background:url(&#39;/x.webp&#39;)">', base)).toEqual(['/x.webp']);
+  expect(findUnprefixed('<div style="background:url(&#x27;/portfolio/x.webp&#x27;)">', base)).toEqual([]);
+  expect(findUnprefixed('<div style="background:url(&quot;/portfolio/x.webp&quot;)">', base)).toEqual([]);
+  expect(findUnprefixed('<img srcset="/a.webp?x=1&amp;y=2 1x">', base)).toEqual(['/a.webp?x=1&y=2']);
+});
