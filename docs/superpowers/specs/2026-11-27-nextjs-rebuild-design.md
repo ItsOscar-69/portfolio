@@ -480,9 +480,11 @@ Each milestone gets its own plan and ends with Oscar's sign-off. The site works 
    - The design pass at four sizes, the performance and accessibility bars, and Oscar's read-through of all copy (§5.2).
    - README and CLAUDE.md rewritten for the new site.
    - The real-phone check.
-   - Then `superpowers:finishing-a-development-branch` to merge into `main`. Pushing still needs Oscar's go-ahead.
+   - Then `superpowers:finishing-a-development-branch` to merge into `main`, with Oscar's go-ahead.
 
 **Planning scope:** the first plan covers milestone 1 only. Milestones 2–4 each get a plan when they start, so each plan builds on what the previous milestone actually produced.
+
+**Changed on 29 Nov 2026 (Oscar):** the milestone 3 and 4 plans were written up front, during milestone 2, so the rest of the build runs start to finish without stopping to plan. Each of those plans starts with a task that checks it against what the previous milestone actually produced. Milestones 2 and 3 end with a push and a note to Oscar, who looks whenever he likes, instead of a sign-off that pauses the build. The build stops only for Oscar's copy read-through, his real-phone check and his go-ahead to merge, all in milestone 4. Oscar gave a standing go-ahead to push at the end of each milestone, after `npm run check:history`.
 
 ## 11. Out of scope
 

@@ -1,0 +1,350 @@
+# Rebuild milestone 3: the project pages — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Finish the four project pages: the follow-ups on layout A, a live demo in every "Try it" section, the three Canvas UI page effects with their fallbacks, and the "Show the skeleton" toggle.
+
+**Architecture:** The pages stay server-rendered: text, pictures, the HALCYON terms and the DEAD TIRED design are real HTML before any JavaScript runs. Each demo is a client component that mounts after first paint, near the viewport, and falls back to a still picture with a short note when it can't run. The old vanilla demo modules in `src/demos/` keep their logic and change only how they find their markup: they take a root element instead of querying the Vite site's `.scene[data-world=…]`. The `pico` and `layers` worlds run on project pages through one small runner with its own renderer. The three Canvas UI page effects share one host pattern: an error boundary, a `data-page-effect` status, and no mount under reduced motion or without WebGL2.
+
+**Tech stack:** Next.js 16.4.6 (static export), React 19.3.1, TypeScript 5.9.3, Tailwind 4.3.5, three 0.185.0, Vitest 3.2.4, Playwright 1.61.1, axe-core 4.14.0, sharp 0.32.6 (tests and tools only).
+
+**Spec:** `docs/superpowers/specs/2026-11-27-nextjs-rebuild-design.md`, mainly §3.2, §3.3, §6.2, §6.3, §8.2, §8.3, §9 and §10.3. Also read the milestone 3 items in `docs/superpowers/plans/2026-11-28-rebuild-milestone-1-followups.md`, and the milestone 2 ledger's deferred minors (`.superpowers/sdd/2026-11-28-rebuild-milestone-2-home-page/progress.md`) that name milestone 3.
+
+**Base:** branch `nextjs-rebuild`, at the end of milestone 2.
+
+**Written ahead (29 Nov 2026).** Oscar asked for every remaining milestone to be planned up front so the build runs start to finish. This plan was written before milestone 2's Tasks 10–14 existed, so Task 1 checks it against the real code and corrects it before anything is built.
+
+## Global Constraints
+
+- **Privacy:** the first name "Oscar" only. No surname, school, state, assignment name or email address in any file or commit. Never open, print, copy or commit `privacy.local.json` or `sources.local.json`.
+- **Commits:** use the existing git identity; never change git config. Every message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; this project's trailer wins over any model name a harness suggests. Implementers never push. The controller pushes at the end of the milestone, after `npm run check:history` passes (Oscar's standing permission, 29 Nov 2026).
+- **Never commit:** `raw/`, `screens/`, `.superpowers/`, `components/canvasui/`, `public/draco/`, `out/`, `.next/`, `next-env.d.ts`, `AGENTS.md`, `.impeccable/`.
+- **No third-party requests:** "The built site makes no requests to third parties: no Google Fonts, CDNs, analytics or trackers. This includes the Draco decoder."
+- **Canvas UI:** never commit its source and never edit it. Configure it through its props. If a patch looks unavoidable, stop and ask Oscar.
+- **Next.js 16.4.6:** read the relevant guide in `node_modules/next/dist/docs/` before writing code. Dynamic imports: `01-app/02-guides/lazy-loading.md`. `ssr: false` only works inside a Client Component. Server Components may pass server-rendered JSX to Client Components as `children` or other props.
+- **Base path:** every URL Next.js doesn't prefix itself goes through `withBase(path)`: images, posters, GLBs, the layers manifest, `boot.py`, the HALCYON iframe.
+- **Dependencies:** three and @types/three stay at 0.185.0. Add no new npm packages.
+- **`CLAUDE.md` is stale** (it describes the Vite site). The spec wins. Don't edit it; milestone 4 rewrites it.
+- **Impeccable hook:** its findings after an edit are advice. The spec decides the design. Note any finding you didn't act on in your report.
+- **Machine:** the build runs on a Raspberry Pi 5 (Linux, bash). Browser tests need `PW_CHANNEL=chromium`. Set the base path inline: `BASE_PATH=/portfolio npm run build`.
+- **Values from the spec:**
+  - each page uses at most one Canvas UI page effect: HALCYON Decrypt Reveal, ASCII Mirror ASCII Sweep, DEAD TIRED Peel, Pico none;
+  - without HTML-in-canvas the terms show plainly, ASCII Sweep uses its own lighter version, and Peel does nothing, so the skeleton toggle always sits beside it;
+  - the page effects need WebGL2 and return nothing without it;
+  - the camera mirror is click-to-start, video only, never recorded or sent, with a visible "Camera on" and a Stop button, and it stops when its controls leave the screen.
+- **Reduced motion and no WebGL** (§8.2): no page effect mounts, and the plain content shows. The light show, the mirror and the layers demo only run when the visitor presses play. The demos that need WebGL (light show strip, model viewer, layers) show their still picture with the note "This demo needs WebGL, so here's a still instead."
+- **Copy:** the only new visible strings are the ones this plan quotes, plus the alt text Task 6 writes for `pi-side`. Oscar reads every line in milestone 4.
+- **Testing:** each task runs `npm test`, `npx tsc --noEmit` and the Playwright specs it names, with `PW_CHANNEL=chromium`, before committing. Task 8 runs everything.
+
+## The page-effect host pattern (Tasks 3, 5 and 6)
+
+Every page effect is a client component in `src/demos/` built the same way:
+
+- **The wrapper** is `<div data-page-effect="off|waiting|loading|ready|failed" data-testid="<name>-host">`. The server renders the plain content inside it, so the HTML is already final.
+- **When it mounts:**
+  - `off` when reduced motion is on, or there is no WebGL2 (`canvas.getContext('webgl2')` on a throwaway canvas is null). The plain content stays and nothing loads.
+  - Otherwise `waiting` until the wrapper comes within one viewport of the screen (`IntersectionObserver`, `rootMargin: '100% 0px'`), then `loading` while `next/dynamic(() => import('…/components/canvasui/X').then((m) => m.X), { ssr: false })` loads, and `ready` once it has rendered.
+- **Failures:** an error boundary around the effect catches a throw, logs one `console.error` naming the effect, sets `failed`, and renders the plain content again.
+- **One shared piece:** `usePageEffect(ref): { status, setStatus }` and `<EffectBoundary name onError>` in `src/demos/page-effect.tsx`, so the three effects don't repeat this logic.
+
+## Review Focus
+
+1. **A visitor on Android, or any browser without HTML-in-canvas, must still read the HALCYON terms and see the DEAD TIRED design.** Decrypt Reveal and Peel draw nothing there, so the plain HTML must stay visible underneath. Pinned in Tasks 3 and 5 by running `page-effects.spec.ts` in a Playwright project with the feature forced off.
+2. **Pressing "Show the skeleton" must work with only a keyboard, on touch, and in every browser,** and its state must be announced (`aria-pressed`). Pinned in Task 5.
+3. **Leaving a project page must stop everything it started.** Navigating away mid-demo with the camera on must end the camera tracks, and a light-show or layers loop must not keep running on the next page. Pinned in Tasks 4 and 7 (`dispose` on unmount, checked by a client-side navigation test).
+4. **A demo that fails to load must leave a still and a working page, not a blank box.** A 404 on `pi-assembly.glb`, the layers manifest or a Canvas UI chunk shows the poster or plain content, with no uncaught error. Pinned in Tasks 4, 5 and 6.
+5. **The mirror must never ask for the camera until the visitor clicks, and must ask for video only.** Pinned in Task 7.
+
+---
+
+### Task 1: Refresh this plan against milestone 2
+
+**Files:**
+- Modify: this plan, and the milestone 3 section of the ledger when the build starts.
+
+- [ ] **Step 1: Read what milestone 2 produced.** Read the milestone 2 ledger's stop point and deferred minors, then `git diff --stat <milestone 2 base>..HEAD`. Read the final versions of `src/stage/rest-scenes.ts`, `src/stage/rest/pico.js`, `src/stage/rest/layers.js`, `src/lib/tier.js`, `src/stage/bloom.js`, `src/chapters/effects/RestEffect.tsx` and `src/chapters/HomeClient.tsx`.
+- [ ] **Step 2: Check every name this plan consumes** against the code: `withBase`, `pickTier`, `TIER_SETTINGS`, `bloomFor`, `createBloom`, `sharedPlayer`, `POWER_UP`, `EFFECTS`, `parseLayerManifest`, `PARTS`, `cameraProblem`, `asciiRows`, the world interface (`create`, `update`, `resize`, `dispose`, `bloom`) and the `layers` world options.
+- [ ] **Step 3: Fix the plan inline.**
+  - Correct any name, signature or file path that changed.
+  - If milestone 2 already built something a task below creates (a world runner, an error boundary, a WebGL2 check), switch that task to reuse it.
+  - Add any milestone 2 deferred minor that names milestone 3 to the task that owns that code.
+  - If nothing changed, say so in the ledger and skip Step 4.
+- [ ] **Step 4: Commit:** `docs: refresh the milestone 3 plan against milestone 2`.
+
+### Task 2: Layout A follow-ups: section pictures, the hero header and Try it links
+
+**Files:**
+- Create: `src/lib/webp-size.ts`, `tests/unit/webp-size.test.ts`
+- Modify: `src/project/SectionPicture.tsx`, `src/project/ProjectPage.tsx`, `src/project/Timeline.tsx`, `src/project/TryIt.tsx`, `src/content/projects.ts`
+- Test: `tests/e2e/project-pages.spec.ts`
+
+**Interfaces:**
+- Produces:
+  - `webpSize(bytes: Uint8Array): { width: number; height: number } | null`, which reads the size from a WebP header (`VP8 `, `VP8L` or `VP8X`) and returns null for anything else;
+  - `TryIt` renders `project.links` as a list after the demo.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `webp-size.test.ts`:
+    - for every `.webp` under `public/` (found with `fs.readdirSync(..., { recursive: true })`), `webpSize` equals `sharp(file).metadata()`'s width and height;
+    - a PNG header and an empty buffer give null.
+  - `project-pages.spec.ts`, for every project:
+    - `section pictures carry their size and a small copy`: every `figure img` inside a section has `width` and `height` attributes whose ratio matches `naturalWidth / naturalHeight` within 1%. Where `<name>-900.webp` exists in `public/`, its `srcset` contains `-900.webp 900w`, and `sizes` is `(min-width: 768px) 50vw, 100vw`.
+    - `every section picture has a caption`: each section `figure` has a non-empty `figcaption`.
+    - `the hero title sits in a header`: the `h1` is inside a `header` element in `main`.
+    - `"Jump to the demo" reaches Try it`: clicking `[data-testid="fact-try-it"]` puts `#try-it` within 2 px of the viewport top.
+  - `halcyon-somatics lists its links in Try it`: a link named "Visit the live page" inside `#try-it` with `href` ending `/halcyon/`, prefixed under `BASE_PATH`.
+- [ ] **Step 2: Run them and see them fail:** `npx vitest run tests/unit/webp-size.test.ts` and `PW_CHANNEL=chromium npx playwright test tests/e2e/project-pages.spec.ts --project=default`.
+- [ ] **Step 3: Implement.**
+  - **`SectionPicture`** reads the file at build time (it's already a Server Component), sets `width` and `height` from `webpSize`, and adds `srcSet` and `sizes` when the `-900` copy exists.
+  - **`ProjectPage`:** fix the JSX indentation, wrap the hero's label, `h1` and headline in a `<header>`, and use the index as the React key for summary paragraphs.
+  - **`Timeline`:** use the index as the key.
+  - **`TryIt`:** render `project.links` as `<ul>` links after the demo. Apply `withBase` only to hrefs that start with `/`. Remove the hard-coded "Visit the live page" link, which now comes from the data.
+  - **`projects.ts`:** the `pi-top` alt text says "white and red case", but the top view shows only white. Make it `The Raspberry Pi 5 in its white case, with the AI HAT+ on top`.
+- [ ] **Step 4: Run the tests and see them pass,** plus `tests/e2e/site.spec.ts`.
+- [ ] **Step 5: Commit:** `feat: sized section pictures with small copies, a hero header and Try it links`.
+
+### Task 3: The page-effect host, the HTML-in-canvas projects and Decrypt Reveal on the HALCYON terms
+
+**Files:**
+- Create: `src/demos/page-effect.tsx`, `src/content/halcyon-terms.ts`, `src/project/HalcyonTerms.tsx`, `src/demos/DecryptTerms.tsx`, `tests/unit/halcyon-terms.test.ts`, `tests/e2e/page-effects.spec.ts`
+- Modify: `src/project/TryIt.tsx`, `playwright.config.ts`, `tests/e2e/html-in-canvas.spec.ts`
+
+**Interfaces:**
+- Produces:
+```ts
+// halcyon-terms.ts
+export const TERMS_INTRO: string; // 'By reading this sentence you have accepted the Terms below. Halcyon thanks you for your continued compliance.'
+export const TERMS: { num: string; text: string }[]; // the 12 items, §01 to §12, copied from public/halcyon/index.html
+// page-effect.tsx (client)
+export type PageEffectStatus = 'off' | 'waiting' | 'loading' | 'ready' | 'failed';
+export function usePageEffect(ref: RefObject<HTMLElement | null>): { status: PageEffectStatus; setStatus(s: PageEffectStatus): void };
+export function EffectBoundary(props: { name: string; fallback: ReactNode; onError(): void; children: ReactNode }): JSX.Element;
+// DecryptTerms.tsx (client)
+export function DecryptTerms(props: { children: ReactNode }): JSX.Element;
+```
+
+- [ ] **Step 1: Confirm the forced-off flag.** Add a `no-html-in-canvas` Playwright project with `--disable-blink-features=CanvasDrawElement`, and a test in `html-in-canvas.spec.ts`: in that project, `drawElementImage` is not a function. Run it.
+  - If the flag doesn't remove the API, record that in the ledger and replace the project's flag with an init script that deletes `CanvasRenderingContext2D.prototype.drawElementImage` and `HTMLCanvasElement.prototype.requestPaint`.
+  - Add a comment above both projects: they exist so the page effects are tested with HTML-in-canvas on and off (spec §6.3, §9).
+  - Both projects match `html-in-canvas.spec.ts` and `page-effects.spec.ts`.
+- [ ] **Step 2: Write the failing tests.**
+  - `halcyon-terms.test.ts`: parse the `<ol class="terms__list">` items in `public/halcyon/index.html`, strip tags, and normalise whitespace. They equal `TERMS` (each `num` is the `terms__num` text). The intro equals `TERMS_INTRO`.
+  - `page-effects.spec.ts`, which runs in `default`, `html-in-canvas` and `no-html-in-canvas`:
+    - `the HALCYON terms are real text`: `[data-testid="halcyon-terms"]` holds a heading "Terms of installation" and a list of 12 items, §01 to §12, each matching `TERMS`.
+    - `Decrypt Reveal mounts on the terms`: scroll the terms into view. `[data-testid="decrypt-host"]` reaches `data-page-effect="ready"`. In `html-in-canvas`, the host holds a `canvas`. In every project the list is visible (`toBeVisible()`), and there are no console errors.
+    - `reduced motion leaves the terms plain`: `off`, no canvas in the host.
+    - `without WebGL the terms stay plain`: an init script makes `getContext('webgl2')` return null. The host is `off`, and there are no console errors.
+    - `a Canvas UI chunk that fails to load leaves the terms`: once the page has loaded and before scrolling, abort every further `**/_next/static/chunks/**` request (chunk names are hashed, and the effect is the only chunk the HALCYON page loads late). Scroll to the terms. The host becomes `failed`, the list is visible, and one `console.error` names the effect. (The aborted requests log their own errors; allow those.)
+- [ ] **Step 3: Run them and see them fail.**
+- [ ] **Step 4: Implement.**
+  - **`page-effect.tsx`** follows "The page-effect host pattern" above.
+  - **`HalcyonTerms`** (server) renders a sub-section inside Try it, below the frame: an `h3` "Terms of installation", the intro paragraph and an `<ol>` of the terms, each with its `§NN` in mono. It wraps the list in `<DecryptTerms>`.
+  - **`DecryptTerms`** renders Canvas UI's `DecryptReveal` around its children with `color: '#6fd6d2'`, `background: '#061012'` and `radius: 220`. Every other option keeps Canvas UI's default.
+  - **`TryIt`** renders `HalcyonTerms` for `halcyon-frame`.
+- [ ] **Step 5: Run the tests and see them pass** in all three projects, plus `project-pages.spec.ts` (axe passes on the HALCYON page).
+- [ ] **Step 6: Commit:** `feat: Decrypt Reveal on the HALCYON terms, tested with HTML-in-canvas on and off`.
+
+### Task 4: The world runner and the light show
+
+**Files:**
+- Create: `src/demos/world-runner.ts`, `src/demos/WorldCanvas.tsx`, `src/demos/LightShow.tsx`, `src/project/CodePanel.tsx`, `tests/e2e/demos.spec.ts`
+- Modify: `src/demos/light-show.js`, `src/project/TryIt.tsx`, `app/globals.css`
+
+**Interfaces:**
+- Consumes the world interface, `pickTier`, `TIER_SETTINGS`, `createBloom`, `bloomFor` and `sharedPlayer`.
+- Produces:
+```ts
+// world-runner.ts
+export type WorldName = 'pico' | 'layers';
+export interface WorldInput { progress: number; pointer: { x: number; y: number } }
+export interface RunHandle { setInput(input: Partial<WorldInput>): void; dispose(): void }
+export async function runWorld(opts: { canvas: HTMLCanvasElement; world: WorldName; options?: Record<string, unknown>; tier?: 'high' | 'mid' | 'low' }): Promise<RunHandle>;
+// WorldCanvas.tsx (client)
+export function WorldCanvas(props: {
+  world: WorldName; options?: Record<string, unknown>; still: { src: string; alt: string };
+  input?: Partial<WorldInput>; className?: string;
+}): JSX.Element; // writes data-demo = waiting | loading | ready | failed | no-webgl
+// light-show.js
+export function createLightShow(opts: { root: HTMLElement; codePanel: HTMLElement | null; reduced?: boolean }): { player; controls: HTMLElement; dispose(): void };
+// CodePanel.tsx (server)
+export function CodePanel(props: { id: string; file: string; caption: string }): JSX.Element; // <figure data-live data-testid="code-panel">, each line a <span class="code-line" data-line={n}>
+```
+- **`runWorld`:**
+  - makes its own `WebGLRenderer` with DPR `min(devicePixelRatio, TIER_SETTINGS[tier].dprCap)` and the tier from `pickTier` unless one is given;
+  - imports the world module dynamically, calls `create`, and applies bloom through `createBloom` and `bloomFor` when the world asks for it;
+  - calls the world's `update({ time, delta, progress, pointer, tier })` every frame, with the input defaulting to `{ progress: 1, pointer: { x: 0, y: 0 } }` (the rest pose milestone 2 uses for Pico) until `setInput` changes it;
+  - resizes with a `ResizeObserver` on the canvas;
+  - renders only while the canvas is on screen (`IntersectionObserver`) and the tab is visible;
+  - throws if there's no WebGL2 context, or if `create` throws;
+  - `dispose` stops the loop, disconnects the observers, calls the world's `dispose`, and frees the context with `WEBGL_lose_context`.
+- **`WorldCanvas`:** the still sits underneath; the `aria-hidden` canvas fades in over it once `ready`. Without WebGL2 it sets `no-webgl` and shows `<p data-testid="needs-webgl">This demo needs WebGL, so here's a still instead.</p>`. When `runWorld` throws, it sets `failed`, logs one `console.error`, and keeps the still. It calls `dispose` on unmount.
+
+- [ ] **Step 1: Write the failing tests in `demos.spec.ts`,** on `/projects/pico-light-show/`:
+  - `the light show plays and its chips switch effects`:
+    - scroll to `#try-it`; `[data-testid="light-show"] [data-demo]` becomes `ready`;
+    - click the chip named "Fire": it gets `aria-pressed="true"`, and the effect name in the code panel reads "Fire";
+    - within 2 s, one `.code-line.is-running` sits inside Fire's line range from `EFFECTS`.
+  - `pause holds the strip`: press "Pause"; the button reads "Play", and the 20 dots' colours don't change over 500 ms.
+  - `under reduced motion the strip waits for play`: the button reads "Play" on arrival, and the dots stay still for 500 ms. After pressing it they change.
+  - `without WebGL there's a still and the controls still work`: `needs-webgl` is visible, and a chip still switches the effect name.
+  - `the placeholder line is gone`: no page contains "The live demo arrives in milestone 3".
+  - Review Focus 3: `leaving the page stops the light show`: under reduced motion (so the home page runs no stage or Lenis), an init script counts `requestAnimationFrame` calls. Press "Play", then click "All projects" (a client-side navigation). On `/`, without scrolling, at most 2 calls happen in the next second.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Port `light-show.js`.**
+  - `createLightShow` takes `root` (where the controls go) and `codePanel` (the `figure[data-live]`) instead of looking up the Vite chapter.
+  - Add `dispose()`, which cancels the frame loop, disconnects the observers and removes the controls.
+  - Keep its behaviour, labels and classes. Port its styles (`.lightshow*` and `.code-line.is-running`) from `git show c6cace0~1:src/styles/ui.css` into `app/globals.css`, adjusted to the new tokens.
+- [ ] **Step 4: Build `CodePanel`, `LightShow` and the runner.**
+  - **`CodePanel`** reads `public/projects/<id>/<file>` at build time and renders every line, in a scroll box at most 28 rem tall, with its caption.
+  - **`LightShow`** (client) renders a `WorldCanvas` for `pico` with `still` = the Pico poster and alt "The 20-LED strip glowing in a wave of colours", then a slot for the controls. It takes the server-rendered `CodePanel` as `children` and passes the slot and the panel to `createLightShow`, with `reduced` from `matchMedia('(prefers-reduced-motion: reduce)')`.
+  - **`TryIt`** renders `<LightShow><CodePanel id="pico-light-show" file="boot.py" caption="The boot.py the strip is running, line by line" /></LightShow>` for `light-show`.
+- [ ] **Step 5: Run the tests and see them pass,** plus `project-pages.spec.ts` and `site.spec.ts`.
+- [ ] **Step 6: Commit:** `feat: the light show on the Pico page, with the strip, chips and live code`.
+
+### Task 5: DEAD TIRED: the layers demo, Peel and the skeleton toggle
+
+**Files:**
+- Create: `src/lib/layers-progress.ts`, `src/project/LayerStack.tsx`, `src/demos/LayersDemo.tsx`, `src/demos/PeelDesign.tsx`, `tests/unit/layers-progress.test.ts`
+- Modify: `src/project/TryIt.tsx`, `tests/e2e/demos.spec.ts`, `tests/e2e/page-effects.spec.ts`
+
+**Interfaces:**
+- Consumes `WorldCanvas`, `usePageEffect`, `EffectBoundary` and `parseLayerManifest`.
+- Produces:
+```ts
+// layers-progress.ts. layers.js lies flat from progress 0.7.
+export const FLAT = 0.7;
+export const POINTER_SPREAD = 0.4;
+export function layersProgress(centreOffset: number, pointerDistance: number): number;
+// FLAT * (1 - min(1, |centreOffset|)) * (1 - POINTER_SPREAD * min(1, pointerDistance))
+// centreOffset: (demo centre - viewport centre) / viewport height
+// LayerStack.tsx (server)
+export function LayerStack(props: { only?: string[]; className?: string }): JSX.Element;
+// PeelDesign.tsx (client)
+export function PeelDesign(props: { design: ReactNode; skeleton: ReactNode }): JSX.Element;
+```
+- **`LayerStack`** reads `public/projects/dead-tired/layers/layers.json` at build time through `parseLayerManifest`. It renders a box with `aspect-ratio: width / height`, and every layer positioned absolutely in percentages of the manifest's size: fill layers as `div`s with their background, image layers as `<img>` with `withBase`. `only` keeps the named layers (by manifest `name`) and drops the rest. The full stack has `role="img"` and the label "The finished DEAD TIRED design"; the skeleton stack has "The skeleton layer on its own".
+
+- [ ] **Step 1: Write the failing tests.**
+  - `layers-progress.test.ts`:
+    - `(0, 0)` is 0.7;
+    - `(1, 0)` and `(-1.5, 0)` are 0;
+    - `(0, 1)` is `0.7 * 0.6`;
+    - it never goes below 0 or above 0.7.
+  - `demos.spec.ts`, on `/projects/dead-tired/`:
+    - `the layers demo comes apart and back together`: `[data-testid="layers-demo"] [data-demo]` becomes `ready`. With the demo centred and the mouse at its centre, its `data-progress` is within 0.05 of 0.7. With the demo's top at 85% of the viewport height, it's below 0.35.
+    - `under reduced motion the layers wait for play`: `data-progress` stays at 0.7 while scrolling, and "Play" has `aria-pressed="false"`. After pressing it, `aria-pressed` is true and the progress follows the scroll.
+    - `without WebGL the layers show a still`: `needs-webgl` is visible.
+    - Review Focus 4: `a missing manifest leaves the still`: route `layers.json` to a 404. `data-demo` becomes `failed`, the still is visible, and the skeleton toggle still works.
+  - `page-effects.spec.ts`, in all three projects:
+    - Review Focus 2: `the skeleton toggle works in every browser`:
+      - the button named "Show the skeleton" has `aria-pressed="false"`;
+      - clicking it sets `true`, and after 600 ms `[data-testid="skeleton-view"]` has opacity 1 and `[data-testid="design-view"]` opacity 0;
+      - focusing it and pressing Space sets it back to `false`;
+      - a tap (`hasTouch` context) toggles it too.
+    - `Peel mounts on the design`: `[data-testid="peel-host"]` reaches `ready`. In `html-in-canvas` it holds a canvas. In `no-html-in-canvas` the design is visible.
+    - `reduced motion leaves the design plain`: `peel-host` is `off`, and the toggle still works.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Implement.**
+  - **`LayersDemo`** (client) renders a `WorldCanvas` for `layers` with options `{ manifest: withBase('/projects/dead-tired/layers/layers.json'), background: '#121111', palette: ['#bca775', '#8c1f25'] }` and the DEAD TIRED poster as its still. It feeds `progress` from `layersProgress` on scroll and `pointermove` (pointer distance from the demo's centre, normalised by half its size, eased with `damp(0.08, delta)`), and writes `data-progress` rounded to 2 places. The section gets `touch-action: pan-y`.
+    - Under reduced motion it holds 0.7 until a "Play" button (`aria-pressed`) is pressed. The button only appears under reduced motion.
+  - **`PeelDesign`** (client): two stacked views in one box. `design-view` holds Canvas UI's `Peel` around `design`, with `under` = `skeleton` and `side: 'right'`, in the page-effect host pattern. `skeleton-view` holds `skeleton` alone.
+    - The toggle is `<button type="button" aria-pressed>` with the fixed label "Show the skeleton". Pressed, it crossfades over 400 ms: `design-view` to opacity 0 (and `inert`), `skeleton-view` to 1. Peel stays mounted while hidden.
+  - **`TryIt`** renders, for `layers`: the `LayersDemo`, then `<PeelDesign design={<LayerStack />} skeleton={<LayerStack only={['SHIRT', 'SKELETON']} />} />`. Those are the exact `name`s in `layers.json`.
+- [ ] **Step 4: Run the tests and see them pass,** plus `project-pages.spec.ts` (axe on the DEAD TIRED page, with the toggle pressed and not).
+- [ ] **Step 5: Commit:** `feat: DEAD TIRED's layers demo, Peel on the design and a skeleton toggle that works everywhere`.
+
+### Task 6: ASCII Mirror: ASCII Sweep and the model viewer
+
+**Files:**
+- Create: `src/demos/SweepPanels.tsx`, `src/demos/ModelViewer.tsx`
+- Modify: `src/demos/model-viewer.js`, `src/project/TryIt.tsx`, `app/globals.css`, `tests/e2e/demos.spec.ts`, `tests/e2e/page-effects.spec.ts`
+
+**Interfaces:**
+- Produces:
+```ts
+// model-viewer.js
+export function createModelViewer(figure: HTMLElement, opts?: { reduced?: boolean }): { highlight(id: string | null): void; dispose(): void };
+// SweepPanels.tsx (client)
+export function SweepPanels(props: { drawing: { src: string; alt: string }; photo: { src: string; alt: string } }): JSX.Element;
+// ModelViewer.tsx (client)
+export function ModelViewer(props: { model: string; poster: { src: string; alt: string }; caption: string }): JSX.Element;
+```
+
+- [ ] **Step 1: Write the failing tests.**
+  - `page-effects.spec.ts`, in all three projects, on `/projects/ascii-mirror/`:
+    - `ASCII Sweep swaps the drawing and the photo`: `[data-testid="sweep-host"]` reaches `ready` and `data-index="0"`. The button "Show the photo" sets `data-index="1"` and becomes "Show the drawing". In `html-in-canvas`, the host holds a canvas.
+    - `reduced motion shows both pictures plainly`: `off`, two `figure`s with the drawing and the photo, each with alt text and a caption, and no button.
+  - `demos.spec.ts`:
+    - `the model viewer turns and highlights parts`:
+      - the figure gets the `is-ready` class;
+      - the parts list has 7 buttons, labelled from `PARTS`;
+      - clicking "Camera Module 3" sets the figure's `data-highlight="camera"`;
+      - a 200 px drag across the canvas changes a screenshot of it.
+    - `without WebGL the poster and the parts list stay`: the poster is visible, and clicking a part still sets `data-highlight`.
+    - Review Focus 4: `a missing model leaves the poster`: route `pi-assembly.glb` to a 404. The poster stays, there is no uncaught error, and the list works.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Implement.**
+  - **`model-viewer.js`:** `createModelViewer` handles one figure, extracted from `createModelViewers`, with a new `dispose()` that stops the loop, disconnects the observers, disposes the renderer and frees the context. Port the `.model__*` styles from `git show c6cace0~1:src/styles/ui.css`.
+  - **`ModelViewer`** (client) renders `<figure data-model={withBase(model)}>` with the poster `<img>` and caption, and calls `createModelViewer` in an effect.
+  - **`SweepPanels`** (client), in the page-effect host pattern: Canvas UI's `AsciiSweep` with `children` = the drawing, `alternate` = the photo, `index` from state, `directional: true`, `color: '#8dff9e'` and `background: '#050a07'`.
+    - Once it's `ready` and at least 60% in view, it sweeps to the photo once by itself after 1.5 s. After that only the button sweeps.
+    - The button's label names the action: "Show the photo" or "Show the drawing".
+    - When `off`, it renders the two pictures as two captioned figures, side by side on wide screens.
+  - **Pictures:** the drawing is `posters/ascii-mirror.webp` (alt "The Pi 5 build drawn in coloured ASCII characters", caption "The build as ASCII, the way the home page draws it"). The photo is `projects/ascii-mirror/pi-side.webp`. Look at `pi-side.webp` and write its alt text from what it shows, plain and short, and the caption "The real build, from the side".
+  - **`TryIt`**, for `ascii-mirror`: `SweepPanels`, then `ModelViewer` with `model: '/projects/ascii-mirror/pi-assembly.glb'`, the `model-poster.webp` poster (alt "A 3D model of the Pi 5 build: the case, the Pi, the AI HAT+, the printed mount and the camera") and the caption "Drag to turn it. Pick a part to light it up."
+- [ ] **Step 4: Run the tests and see them pass,** plus `project-pages.spec.ts` and `site.spec.ts` (the meshopt decoder is bundled; no outside requests).
+- [ ] **Step 5: Commit:** `feat: ASCII Sweep between the drawing and the photo, and the 3D model viewer`.
+
+### Task 7: The webcam mirror
+
+**Files:**
+- Create: `src/demos/Mirror.tsx`, `tests/e2e/mirror.spec.ts`
+- Modify: `src/demos/mirror.js`, `src/lib/camera.js`, `tests/unit/camera.test.js`, `src/project/TryIt.tsx`, `app/globals.css`
+
+**Interfaces:**
+- Consumes `asciiRows`, `gridFor`, `CAMERA_CONSTRAINTS` and `cameraProblem`.
+- Produces `createMirror(opts: { root: HTMLElement; canvas: HTMLCanvasElement }): { start(): Promise<void>; stop(): void; dispose(): void }`.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `camera.test.js`: `cameraProblem` returns exactly these, with no mention of the model:
+    - `NotAllowedError` and `SecurityError`: "Camera access was blocked. You can allow the camera for this site in your browser and try again."
+    - `NotFoundError` and `OverconstrainedError`: "No camera was found."
+    - `NotReadableError` and `AbortError`: "The camera is busy in another app."
+    - anything else: "The camera isn’t available in this browser."
+  - `mirror.spec.ts` replaces `getUserMedia` in an init script with a stub that records its constraints and returns a `captureStream()` of a moving test canvas, and counts the tracks it has stopped:
+    - Review Focus 5: `the camera is asked for only after a click, for video only`: before clicking "Try the mirror" the stub was never called. After clicking, it was called once with `audio: false`.
+    - `the mirror draws the camera as ASCII and stops`: after the click, "Camera on" and "Stop" are visible, and within 3 s the mirror canvas holds pixels other than its background. Pressing Stop hides "Camera on", and every track is stopped.
+    - `a blocked camera says so`: the stub rejects with `NotAllowedError`. A `role="status"` element shows the blocked message, and no "Camera on" appears.
+    - `the mirror stops when its controls leave the screen`: start it, scroll to the top of the page, and every track is stopped.
+    - Review Focus 3: `leaving the page stops the camera`: start it, click "All projects", and every track is stopped.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Implement.**
+  - **`mirror.js`:** `createMirror` takes `root` (for the controls) and `canvas` (where the ASCII is drawn) instead of the Vite chapter. It always draws through `asciiRows` into its own canvas, in JetBrains Mono, with the ink and paper colours from `src/lib/ascii.js`. Add `dispose()`, which stops the camera and removes the listeners. Keep the stop rules: Stop, controls off screen, track ended, tab hidden, page hide.
+  - **`camera.js`:** the messages above. Remove the shared `mirror` slot and its stale comment if nothing reads it any more (the `ascii` world that read it isn't ported).
+  - **`Mirror`** (client) renders the controls slot, the `aria-hidden` canvas and a `role="status"` line for messages, then calls `createMirror`.
+  - **`TryIt`**, for `ascii-mirror`, adds `Mirror` after the model viewer, under an `h3` "Try the mirror" and the line "It runs in your browser. Nothing is recorded or sent anywhere."
+- [ ] **Step 4: Run the tests and see them pass,** plus `demos.spec.ts`, `project-pages.spec.ts` and `npm test`.
+- [ ] **Step 5: Commit:** `feat: the webcam mirror on the ASCII Mirror page, drawn as ASCII in its own canvas`.
+
+### Task 8: Milestone 3 gate
+
+**Files:**
+- Modify: `tools/screens.mjs` (from milestone 2), `tests/e2e/budget.spec.ts` (from milestone 2), and anything the gate finds.
+
+- [ ] **Step 1: Extend the checks to the project pages.**
+  - `budget.spec.ts`: `initial JavaScript is under 250 KB gzipped on every project page`, under reduced motion, measured the same way as the home page. The demos and effects load later, so they don't count.
+  - `project-pages.spec.ts`: `no horizontal overflow at 375 px with the demos loaded`, and axe on every project page after scrolling through Try it.
+  - `tools/screens.mjs` also shoots every project page, top and Try it, into `screens/m3/` at 1440×900 and 375×812.
+- [ ] **Step 2: Look at the screenshots.** Fix anything plainly broken, such as overlap, overflow or a demo that never left its still. The full design pass is milestone 4.
+- [ ] **Step 3: Run the full gate.** Everything must pass.
+  - `npm run check`, `npm run check:media`, `npm test`, `npx tsc --noEmit`, `npm run build`, `PW_CHANNEL=chromium npx playwright test`;
+  - `BASE_PATH=/portfolio npm run build && npm run check:base && BASE_PATH=/portfolio PW_CHANNEL=chromium npx playwright test`;
+  - `npm run check:history`.
+- [ ] **Step 4: Commit** any fixes: `fix: milestone 3 gate`.
+- [ ] **Step 5: Hand over.** The controller runs the whole-branch review for milestone 3, pushes `nextjs-rebuild` after `npm run check:history`, and tells Oscar the project pages are ready to look at whenever he likes. Then milestone 4 starts.
+
+## Not in this plan
+
+- **The design pass at four sizes, the performance and accessibility bars, the copy read-through and the real-phone check:** milestone 4.
+- **The cleaned Pi photos** (spec §10.3) were already published in milestone 1 (`pi-top`, `pi-side`, `pi-camera`, with `-900` copies). This plan only uses them and fixes the `pi-top` alt text.
+- **Checking the HTML-in-canvas path in a real Chrome 157 by eye:** milestone 4, if a desktop Chrome 157 is at hand.

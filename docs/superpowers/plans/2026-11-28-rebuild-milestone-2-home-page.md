@@ -12,6 +12,12 @@
 
 **Base:** branch `nextjs-rebuild`, at the commit that holds this plan and the milestone 1 sign-off edits.
 
+## Changes since this plan was written (29 Nov 2026)
+
+- **The project moved to a Raspberry Pi 5** (Linux, bash). Wherever this plan says PowerShell, use bash: `BASE_PATH=/portfolio npm run build`, and so on. Browser tests need `PW_CHANNEL=chromium`. The Git Bash note no longer applies.
+- **Pushing:** implementers still never push. The controller pushes `nextjs-rebuild` at the end of the milestone, after `npm run check:history` passes (Oscar's standing go-ahead).
+- **No sign-off pause:** Task 14 ends with a push and a note to Oscar that the home page is ready to look at, then milestone 3 starts (`2026-11-29-rebuild-milestone-3-project-pages.md`). See spec §10.
+
 ## Global Constraints
 
 - **Privacy:** the first name "Oscar" only. No surname, school, state, assignment name or email address in any file or commit. Never open, print, copy or commit `privacy.local.json` or `sources.local.json`.
