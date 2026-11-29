@@ -13,6 +13,7 @@ import { jitterAround } from '../../lib/shapes.ts';
 const LED_RADIUS = 0.055;
 const HALO_SIZE = 0.34; // world units across a fully lit LED's halo
 const STRIP_HALF_WIDTH = 2.05; // half the strip's width, ends included, for fitting it on screen
+const WIDE_SHIFT = 0.55; // wide screens: the strip's centre, as a fraction of the half-width right of centre
 const BLOOM = { strength: 0.5, radius: 0.4, threshold: 0.3 };
 const REST = { progress: 1, pointer: { x: 0, y: 0 } }; // the pose restShape describes
 const SPARK_RADIUS = 0.08; // how far restShape's particles stray from their bead, in strip units
@@ -205,9 +206,14 @@ export default {
         const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
         const halfH = tanHalf * camera.position.z;
         const halfW = halfH * camera.aspect;
-        const fit = Math.min(1, (halfW * 0.9) / STRIP_HALF_WIDTH);
+        // Wide screens (from aspect 1.2, like the stage's other objects): beside the chapter text, in the room on its
+        // right, since a short screen leaves no band above the text. Otherwise across the screen, above the title.
+        const wide = camera.aspect >= 1.2;
+        const x = wide ? halfW * WIDE_SHIFT : 0;
+        const fit = Math.min(1, (wide ? halfW * 0.95 - x : halfW * 0.9) / STRIP_HALF_WIDTH);
         strip.scale.setScalar(fit);
-        strip.position.y = halfH * (camera.aspect < 0.8 ? 0.3 : 0.2); // keep the strip above the bottom-left title
+        strip.position.x = x;
+        strip.position.y = wide ? 0 : halfH * (camera.aspect < 0.8 ? 0.3 : 0.2);
         haloUniforms.uScale.value = (HALO_SIZE * fit * height * dpr) / (2 * tanHalf);
       },
       dispose() {

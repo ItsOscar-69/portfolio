@@ -109,6 +109,10 @@ describe('effectOptions', () => {
     });
   });
 
+  it("draws the Pi's dark board and AI HAT+ in finer, brighter characters than ASCII Object's defaults", () => {
+    expect(effectOptions('ascii-object', ctx({ project: pi }))).toMatchObject({ cellSize: 8, exposure: 1.6, contrast: 1.1 });
+  });
+
   it('lets only ASCII Object orbit, and only with a fine pointer', () => {
     for (const [kind, , project] of KINDS) {
       for (const finePointer of [true, false]) {

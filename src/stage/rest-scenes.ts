@@ -107,8 +107,8 @@ export function trackPointer(cleanups: (() => void)[]): (delta: number) => { x: 
   };
 }
 
-export function createRestScenes(opts: { renderer: THREE.WebGLRenderer; tier: string; store: HomeStore }) {
-  const { renderer, tier, store } = opts;
+export function createRestScenes(opts: { renderer: THREE.WebGLRenderer; tier: string; store: HomeStore; leaving?: () => boolean }) {
+  const { renderer, tier, store, leaving = () => false } = opts;
   const entries = new Map<number, Entry>();
   const bloom = createBloom();
   const composite = createComposite();
@@ -158,9 +158,9 @@ export function createRestScenes(opts: { renderer: THREE.WebGLRenderer; tier: st
     store.set({ strip: { colour: null, effect: null } });
   };
 
-  // One error per world, and only its own section shows its poster again.
+  // One error per world, and only its own section shows its poster again. A load cut off by leaving the page isn't one.
   const fail = (entry: Entry, err: unknown) => {
-    if (disposed || entry.status === 'failed') return;
+    if (disposed || entry.status === 'failed' || leaving()) return;
     entry.status = 'failed';
     console.error(`[stage] The ${entry.id} rest scene stopped, so its poster shows instead.`, err);
     if (entry.id === stripId) stopStrip();

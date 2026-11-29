@@ -22,7 +22,7 @@ export function ChapterIndex() {
 
   return (
     <>
-      <nav aria-label="Chapters" data-testid="chapter-index" className="fixed bottom-6 right-6 z-20 hidden flex-col items-end gap-1 md:flex">
+      <nav aria-label="Chapters" data-testid="chapter-index" className="fixed bottom-6 right-10 z-20 hidden flex-col items-end gap-1 md:flex">
         {projects.map((p, i) => {
           const on = i === active;
           return (
@@ -36,7 +36,7 @@ export function ChapterIndex() {
               style={{ color: on ? colourOf(i) : undefined }}
               className="group flex items-center gap-3 py-1 font-mono text-xs text-[var(--muted)] hover:text-[var(--text)] focus-visible:text-[var(--text)]"
             >
-              <span aria-hidden="true" className={`h-px bg-current transition-[width] duration-300 ${on ? 'w-10' : 'w-5 group-hover:w-8 group-focus-visible:w-8'}`} />
+              <span aria-hidden="true" className={`h-px w-10 origin-right bg-current transition-transform duration-300 ${on ? '' : 'scale-x-50 group-hover:scale-x-80 group-focus-visible:scale-x-80'}`} />
               <span aria-hidden="true">{num(i)}</span>
             </button>
           );

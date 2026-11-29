@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { currentIndex, restIndex, segmentAt, stopTarget, mountedSections, sectionCentres } from '../../src/lib/home-scroll.ts';
+import { currentIndex, restIndex, segmentAt, stopTarget, mountedSections, sectionCentres, handOffCentres } from '../../src/lib/home-scroll.ts';
 import type { SectionBox } from '../../src/lib/home-scroll.ts';
 
 const VH = 900;
@@ -37,6 +37,16 @@ describe('home scroll model', () => {
     expect(stopTarget(900, VH, three, -1)).toBe(0);
     expect(stopTarget(1800, VH, three, 1)).toBeNull();
     expect(stopTarget(0, VH, three, -1)).toBeNull();
+  });
+  it('a last section taller than the screen finishes its hand-off when its top reaches the top of the screen', () => {
+    const tall: SectionBox[] = [...three.slice(0, 2), { id: 'c', top: 1800, height: 2700 }];
+    expect(handOffCentres(tall, VH)).toEqual([450, 1350, 2250]);
+    expect(segmentAt(1800, VH, tall)).toEqual({ from: 1, to: 2, t: 1 });
+    expect(segmentAt(1350, VH, tall).t).toBeCloseTo(0.5, 6);
+    // Its rest window still sits on its centre, and a screen-tall last section is unchanged.
+    expect(restIndex(1800, VH, tall)).toBe(-1);
+    expect(restIndex(2700, VH, tall)).toBe(2);
+    expect(handOffCentres(three, VH)).toEqual(sectionCentres(three));
   });
   it('mountedSections', () => {
     expect(mountedSections(450, VH, three)).toEqual([0, 1]);

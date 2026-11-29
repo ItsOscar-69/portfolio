@@ -44,6 +44,7 @@ export function ChapterMenu({ items }: { items: MenuItem[] }) {
   };
 
   const link = 'flex items-baseline gap-4 py-3 underline-offset-4 hover:underline focus-visible:underline';
+  // The padding is the list's, so the dialog itself is the click target only for its backdrop.
   return (
     <dialog
       ref={ref}
@@ -58,9 +59,9 @@ export function ChapterMenu({ items }: { items: MenuItem[] }) {
         if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
         else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
       }}
-      className="m-auto w-[min(28rem,calc(100vw-2.5rem))] rounded-lg border border-[var(--hairline)] bg-[var(--bg)] p-6 text-[var(--text)] backdrop:bg-black/70"
+      className="m-auto w-[min(28rem,calc(100vw-2.5rem))] rounded-lg border border-[var(--hairline)] bg-[var(--bg)] text-[var(--text)] backdrop:bg-black/70"
     >
-      <ul className="divide-y divide-[var(--hairline)]">
+      <ul className="divide-y divide-[var(--hairline)] p-6">
         {items.map((item, i) => (
           <li key={item.id}>
             <a href={`#${item.id}`} onClick={(e) => pick(e, i + 1)} className={link}>

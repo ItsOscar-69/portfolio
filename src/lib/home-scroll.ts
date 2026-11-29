@@ -13,6 +13,18 @@ export function sectionCentres(sections: SectionBox[]): number[] {
   return sections.map((s) => s.top + s.height / 2);
 }
 
+/**
+ * Where the hand-off (and the tint) into each section ends: its centre, except that the last section's is capped at
+ * half a screen below its top. That's About, which is several screens tall on a phone held sideways: its field and tint
+ * are in place by the time its top reaches the top of the screen, while it's read. Rest windows still use the centres.
+ */
+export function handOffCentres(sections: SectionBox[], vh: number): number[] {
+  const centres = sectionCentres(sections);
+  const last = sections.length - 1;
+  if (last >= 0) centres[last] = Math.min(centres[last], sections[last].top + vh / 2);
+  return centres;
+}
+
 /** Last section whose top is at or above the view centre; 0 if none. */
 export function currentIndex(scrollY: number, vh: number, sections: SectionBox[]): number {
   const centre = scrollY + vh / 2;
@@ -54,7 +66,7 @@ export function segmentAt(
   sections: SectionBox[],
   window: number = REST_WINDOW,
 ): { from: number; to: number; t: number } {
-  const centres = sectionCentres(sections);
+  const centres = handOffCentres(sections, vh);
   if (centres.length < 2) return { from: 0, to: 0, t: 0 };
   const centre = scrollY + vh / 2;
   let from = 0;

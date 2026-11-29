@@ -169,7 +169,9 @@ test('the HALCYON effect draws a whole body', async ({ page }) => {
   expect((rows![1]! - rows![0]!) / vh).toBeGreaterThanOrEqual(0.5);
 });
 
-for (const [name, size] of [['1440×900', { width: 1440, height: 900 }], ['375×812', { width: 375, height: 812 }]] as const) {
+// 812×375 is a phone on its side, where a chapter's text makes its section taller than the screen: the effect's slot is
+// one screen tall, so the effect is still fitted to the same box as the particles.
+for (const [name, size] of [['1440×900', { width: 1440, height: 900 }], ['375×812', { width: 375, height: 812 }], ['812×375', { width: 812, height: 375 }]] as const) {
   test(`the effect lands where the particles did (${name})`, async ({ page }) => {
     await page.setViewportSize(size);
     await live(page);
@@ -348,6 +350,21 @@ test.describe('an effect that fails', () => {
     await expect(page.locator('#halcyon-somatics [data-poster]')).toHaveCSS('opacity', '1');
     expect(errors.filter((e) => e.includes('[effects]'))).toHaveLength(1);
   });
+});
+
+// A reload while an effect is still loading cuts its fetch off, just after pagehide. That isn't the effect (or the
+// stage's Pi shape, which reads the same file) failing, so nothing is logged, and the reloaded page lands back on it.
+test('an effect cut off by a reload is not reported as failing', async ({ page }) => {
+  const errors = watchErrors(page);
+  await live(page);
+  await page.route('**/pi-assembly-draco.glb', () => {}); // held open: still loading when the page reloads
+  await goTo(page, 'ascii-mirror');
+  await expect(page.locator('#ascii-mirror')).toHaveAttribute('data-effect', 'loading');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.reload();
+  await expect(html(page)).toHaveAttribute('data-stage', 'live', { timeout: 60_000 });
+  await expect(page.locator('#ascii-mirror')).toHaveAttribute('data-effect', 'ready', { timeout: 60_000 });
+  expect(errors).toEqual([]);
 });
 
 test('About credits Canvas UI', async ({ page }) => {

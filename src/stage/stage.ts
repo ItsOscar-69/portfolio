@@ -8,8 +8,8 @@ import { approach } from '../lib/handoff.ts';
 import { currentIndex, restIndex, segmentAt } from '../lib/home-scroll.ts';
 import { lifecyclePlan } from '../lib/lifecycle.js';
 import { mulberry32 } from '../lib/rng.js';
-import { SHAPE_BASE, STAGE_CAMERA, cloudPoints, fieldPoints, normalizePoints, stageLayout } from '../lib/shapes.ts';
-import type { PointSet } from '../lib/shapes.ts';
+import { SHAPE_BASE, STAGE_CAMERA, asSeenByCanvasUi, cloudPoints, fieldPoints, normalizePoints, stageLayout } from '../lib/shapes.ts';
+import type { Box, PointSet } from '../lib/shapes.ts';
 import { TIER_SETTINGS, particleCount, pickTier } from '../lib/tier.js';
 import { createFpsMeter } from './fps.js';
 import { createParticles } from './particles.ts';
@@ -62,13 +62,16 @@ function disposeTree(root: THREE.Object3D) {
   });
 }
 
-// The Pi's surface points in the model's own units. The model itself is freed straight away.
-async function glbPoints(url: string, count: number, rng: () => number): Promise<PointSet> {
+// The Pi's surface points in the model's own units, and the box ASCII Object fits the model to (Box3.setFromObject,
+// which takes each part's own box, turned with the part, so it's a little larger than the points'). The model itself is
+// freed straight away.
+async function glbPoints(url: string, count: number, rng: () => number): Promise<{ set: PointSet; box: Box }> {
   const draco = new DRACOLoader().setDecoderPath(withBase('/draco/'));
   try {
     const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
     try {
-      return piPoints(gltf.scene, count, rng);
+      const { min, max } = new THREE.Box3().setFromObject(gltf.scene);
+      return { set: piPoints(gltf.scene, count, rng), box: { min: min.toArray(), max: max.toArray() } };
     } finally {
       disposeTree(gltf.scene);
     }
@@ -77,21 +80,22 @@ async function glbPoints(url: string, count: number, rng: () => number): Promise
   }
 }
 
-// What each section turns into. Each build re-seeds its rng, so a refit samples the very same points.
+// What each section turns into. Each build re-seeds its rng, so a refit samples the very same points. The words, the
+// body and the Pi hand over to Canvas UI effects, so they're posed as those effects' camera sees them.
 function shapeSource(id: string, index: number, count: number, words: () => Promise<HTMLCanvasElement>, scenes: RestScenes, store: HomeStore): { name: string; live?: boolean; load: () => Promise<Build> } {
   const rng = () => mulberry32(7919 * (index + 1));
   if (id === 'opening') {
-    return { name: 'words', load: async () => { const canvas = await words(); return (a) => wordsPoints(canvas, count, rng(), stageLayout('words', a)); } };
+    return { name: 'words', load: async () => { const canvas = await words(); return (a) => asSeenByCanvasUi(wordsPoints(canvas, count, rng(), stageLayout('words', a))); } };
   }
   if (id === 'about') return { name: 'field', load: async () => (a) => fieldPoints(count, rng(), a) };
   const project = projects.find((p) => p.id === id);
   if (!project) throw new Error(`no shape for the section "${id}"`);
   const { shape } = project;
   if (shape.kind === 'svg') {
-    return { name: 'body', load: async () => { const text = await fetchText(withBase('/' + shape.src)); return (a) => bodyPoints(text, count, rng(), stageLayout('body', a)); } };
+    return { name: 'body', load: async () => { const text = await fetchText(withBase('/' + shape.src)); return (a) => asSeenByCanvasUi(bodyPoints(text, count, rng(), stageLayout('body', a))); } };
   }
   if (shape.kind === 'glb') {
-    return { name: 'pi', load: async () => { const raw = await glbPoints(withBase('/' + shape.src), count, rng()); return (a) => normalizePoints(raw, stageLayout('pi', a)); } };
+    return { name: 'pi', load: async () => { const { set, box } = await glbPoints(withBase('/' + shape.src), count, rng()); return (a) => asSeenByCanvasUi(normalizePoints(set, stageLayout('pi', a), box)); } };
   }
   if (shape.kind === 'led' || shape.kind === 'layers') {
     // The strip and the shirt come from their rest worlds. If a world fails, its poster shows, and its particles are
@@ -137,13 +141,14 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
   const cleanups: (() => void)[] = [];
   let disposed = false;
   let failed = false;
+  let leaving = false; // the page is going (pagehide): a fetch it cuts off then isn't a failure
   let raf = 0;
   let wordsUrl: string | null = null;
   let scenes: RestScenes | null = null;
 
   // Any failure ends the stage for this visit: one error, the loop stops, and the posters come back.
   const fail = (err: unknown) => {
-    if (failed || disposed) return;
+    if (failed || disposed || leaving) return;
     failed = true;
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
@@ -169,6 +174,12 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     store.set({ stage: 'off', wordsUrl: null });
   };
   const handle: StageHandle = { dispose };
+
+  const onHide = () => { leaving = true; };
+  const onShow = () => { leaving = false; }; // back from the back-forward cache
+  window.addEventListener('pagehide', onHide);
+  window.addEventListener('pageshow', onShow);
+  cleanups.push(() => { window.removeEventListener('pagehide', onHide); window.removeEventListener('pageshow', onShow); });
 
   store.set({ stage: 'loading' });
   // No WebGL 2 isn't an error: the posters simply stay.
@@ -201,7 +212,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     scene.add(particles.points);
     cleanups.push(() => particles.dispose());
     const cloud = cloudPoints(count, mulberry32(1), ACCENTS); // the intro's start, and any shape still loading
-    const restScenes = createRestScenes({ renderer, tier, store });
+    const restScenes = createRestScenes({ renderer, tier, store, leaving: () => leaving });
     scenes = restScenes;
     cleanups.push(() => restScenes.dispose());
     const pointerAt = trackPointer(cleanups);

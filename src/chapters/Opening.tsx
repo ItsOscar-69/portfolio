@@ -7,8 +7,8 @@ export function Opening() {
       <div data-poster className="absolute inset-0 z-0">
         <Poster id="hero" loading="eager" className="absolute inset-0 h-full w-full object-cover" />
       </div>
-      <div data-effect-slot aria-hidden="true" className="absolute inset-0 z-[6]" />
-      <div data-scrim className="absolute inset-0 z-[7] bg-black/55" />
+      {/* No scrim: the words are the opening's only visual, and its text (the bottom row) sits on the plain tint. */}
+      <div data-effect-slot aria-hidden="true" className="absolute inset-x-0 top-1/2 z-[6] h-lvh -translate-y-1/2" />
       <div data-ui className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 md:px-10">
         <h1 className="sr-only">Built with Claude Code</h1>
       </div>

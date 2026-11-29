@@ -19,7 +19,8 @@ export function About() {
           </li>
         ))}
       </ul>
-      <footer className="mt-16 flex items-center justify-between gap-4 border-t border-[var(--hairline)] pt-6 text-sm">
+      {/* From md the chapter index is fixed in the bottom-right corner: the right padding keeps "Code on GitHub" clear of it. */}
+      <footer className="mt-16 flex items-center justify-between gap-4 border-t border-[var(--hairline)] pt-6 text-sm md:pr-24">
         <span>Oscar · 2026</span>
         <a href="https://github.com/ItsOscar-69/portfolio" className="underline underline-offset-4">Code on GitHub</a>
       </footer>

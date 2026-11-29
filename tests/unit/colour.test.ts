@@ -21,6 +21,11 @@ describe('colour', () => {
     expect(tintAt(-500, 900, three, tints)).toBe('#000000');
     expect(tintAt(5000, 900, three, tints)).toBe('#0000ff');
   });
+  it("tintAt reaches a tall last section's tint when its top reaches the top of the screen", () => {
+    const tall: SectionBox[] = [...three.slice(0, 2), { id: 'c', top: 1800, height: 2700 }];
+    expect(tintAt(1800, 900, tall, tints)).toBe('#0000ff');
+    expect(tintAt(1350, 900, tall, tints)).toBe('#800080');
+  });
   it('stripColour', () => {
     expect(stripColour([[0, 0, 0], [200, 0, 0], [0, 0, 100]])).toBe('#ff0080');
     expect(stripColour([[0, 0, 0], [10, 20, 24]])).toBeNull();

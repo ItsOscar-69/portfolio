@@ -48,6 +48,7 @@ export function effectOptions(kind: EffectKind, ctx: EffectContext): Record<stri
     return { ...shared, src, tint: '', highlight: project.colour.accent, orbit: false, floatIntensity: 0.2, rotationIntensity: 0.15 };
   }
   // ASCII Object has no cursor option: with a mouse, dragging turns it. Idle rocking rather than autoRotate keeps it
-  // close to the pose the particles landed in.
-  return { ...shared, src, colored: true, autoRotate: false, rotationIntensity: 0.6, floatIntensity: 0.2, orbit: ctx.finePointer };
+  // close to the pose the particles landed in. Smaller cells, more exposure and flatter tones than its defaults (10,
+  // 1 and 1.5) bring out the Pi's dark board and AI HAT+.
+  return { ...shared, src, colored: true, autoRotate: false, rotationIntensity: 0.6, floatIntensity: 0.2, orbit: ctx.finePointer, cellSize: 8, exposure: 1.6, contrast: 1.1 };
 }

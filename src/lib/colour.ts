@@ -1,4 +1,4 @@
-import { sectionCentres } from './home-scroll.ts';
+import { handOffCentres } from './home-scroll.ts';
 import type { SectionBox } from './home-scroll.ts';
 
 function parseHex(hex: string): [number, number, number] {
@@ -21,9 +21,9 @@ export function blendHex(a: string, b: string, t: number): string {
   return toHex(ar + (br - ar) * t, ag + (bg - ag) * t, ab + (bb - ab) * t);
 }
 
-/** Background tint, blended between section centres; the end tints hold beyond the ends. */
+/** Background tint, blended between section centres (as the hand-off ends, handOffCentres); the end tints hold beyond the ends. */
 export function tintAt(scrollY: number, vh: number, sections: SectionBox[], tints: string[]): string {
-  const centres = sectionCentres(sections);
+  const centres = handOffCentres(sections, vh);
   if (!centres.length || !tints.length) return tints[0] ?? '#000000';
   const tint = (i: number) => tints[Math.min(i, tints.length - 1)];
   const centre = scrollY + vh / 2;

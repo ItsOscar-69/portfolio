@@ -119,6 +119,19 @@ test('the Projects button opens the chapter menu', async ({ page }) => {
   expect(Math.abs(await topOf(page, 'dead-tired'))).toBeLessThanOrEqual(2);
 });
 
+// The menu's own padding is part of the menu: only a click outside it, on the backdrop, closes it.
+test('a click in the menu keeps it open, and a click outside closes it', async ({ page }) => {
+  await ready(page);
+  await page.getByRole('banner').getByRole('button', { name: 'Projects' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const box = (await dialog.boundingBox())!;
+  await page.mouse.click(box.x + 6, box.y + 6);
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height + 12);
+  await expect(dialog).toBeHidden();
+});
+
 test('the background follows the scroll', async ({ page }) => {
   await ready(page);
   const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -134,6 +147,19 @@ test('the background follows the scroll', async ({ page }) => {
   const mid = await bg();
   expect(mid).not.toBe('rgb(6, 16, 18)');
   expect(mid).not.toBe('rgb(5, 10, 7)');
+});
+
+// About can be taller than the screen: while it's the current section, the top bar fades its text out beneath it.
+test('the top bar fades what scrolls under it on About, and only there', async ({ page }) => {
+  await page.setViewportSize({ width: 812, height: 375 });
+  await ready(page);
+  const fade = () => page.locator('header').evaluate((el) => getComputedStyle(el, '::before').opacity);
+  await expect(page.locator('html')).toHaveAttribute('data-current', 'opening');
+  await expect.poll(fade).toBe('0');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await settle(page);
+  await expect(page.locator('html')).toHaveAttribute('data-current', 'about');
+  await expect.poll(fade).toBe('1');
 });
 
 test('the top bar stays on screen', async ({ page }) => {

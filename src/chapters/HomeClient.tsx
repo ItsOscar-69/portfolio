@@ -146,6 +146,7 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
       const s = homeStore.get();
       html.dataset.stage = s.stage;
       html.dataset.rest = s.rest >= 0 ? (s.sections[s.rest]?.id ?? '') : '';
+      html.dataset.current = s.sections[s.current]?.id ?? '';
       for (const el of els) el.dataset.effect = s.effects[el.dataset.section ?? ''] ?? 'off';
     };
     mirror();
@@ -169,6 +170,7 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
       setLenis(null);
       lenis?.destroy();
       delete html.dataset.tint;
+      delete html.dataset.current;
       delete html.dataset.still;
       homeStore.set({ still: null });
     };

@@ -191,14 +191,16 @@ test('rotating a phone resizes the stage', async ({ page }) => {
     return sized && buffer;
   })).toBe(true);
   // The refit lands 150 ms after the resize. Each box changes and fits inside 812×375. The words stay centred
-  // (x 406), and the body moves to the right, at least a quarter of the half-width off centre (the wide-screen
-  // layout), where a box that was only re-projected, not refitted, would still sit near the middle.
+  // (x 406, within 1% of the width: they're posed as Canvas UI's camera sees them, from a little below, so perspective
+  // draws a letter's lower edge a little larger and the box sits a few px off the middle), and the body moves to the
+  // right, at least a quarter of the half-width off centre (the wide-screen layout), where a box that was only
+  // re-projected, not refitted, would still sit near the middle.
   const centre = (box: number[]) => ((box[0] ?? NaN) + (box[2] ?? NaN)) / 2;
   await expect.poll(async () => {
     const opening = await shapeBox(page, 'opening');
     const halcyon = await shapeBox(page, 'halcyon-somatics');
     return {
-      opening: { changed: opening.box.join(',') !== before.opening, inside: opening.inside, centred: Math.abs(centre(opening.box) - 406) <= 2 },
+      opening: { changed: opening.box.join(',') !== before.opening, inside: opening.inside, centred: Math.abs(centre(opening.box) - 406) <= 8 },
       halcyon: { changed: halcyon.box.join(',') !== before.halcyon, inside: halcyon.inside, onTheRight: centre(halcyon.box) >= 406 * 1.25 },
     };
   }).toEqual({

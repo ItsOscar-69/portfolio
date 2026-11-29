@@ -30,8 +30,22 @@ class Boundary extends Component<{ onError: (err: unknown) => void; children: Re
 
 export function RestEffect({ kind, sectionId, options }: { kind: EffectKind; sectionId: string; options: Record<string, unknown> }) {
   const box = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
   const atRest = useHome((s) => s.rest >= 0 && s.sections[s.rest]?.id === sectionId);
   const ready = useHome((s) => s.effects[sectionId] === 'ready');
+
+  // Leaving the page (a reload or a link) cuts off a load still in flight, just after pagehide. That isn't the effect
+  // failing, so it isn't reported. pageshow clears it for a page brought back from the back-forward cache.
+  useEffect(() => {
+    const hide = () => { leaving.current = true; };
+    const show = () => { leaving.current = false; };
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', show);
+    return () => {
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', show);
+    };
+  }, []);
 
   useEffect(() => {
     const el = box.current;
@@ -50,6 +64,7 @@ export function RestEffect({ kind, sectionId, options }: { kind: EffectKind; sec
   }, [sectionId]);
 
   const fail = (err: unknown) => {
+    if (leaving.current) return;
     console.error(`[effects] The ${sectionId} effect failed to load, so its poster shows instead.`, err);
     setEffect(sectionId, 'failed');
   };

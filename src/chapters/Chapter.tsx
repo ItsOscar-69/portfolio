@@ -17,8 +17,10 @@ export function Chapter({ project, index }: { project: Project; index: number })
       <div data-poster className="absolute inset-0 z-0">
         <Poster id={id} className="absolute inset-0 h-full w-full object-cover" />
       </div>
-      <div data-effect-slot aria-hidden="true" className="absolute inset-0 z-[6]" />
-      <div data-scrim className="absolute inset-0 z-[7] bg-gradient-to-t from-black/90 via-black/60 to-black/30" />
+      {/* One screen tall and centred, like the stage canvas at rest, so Canvas UI fits the effect to the same box as the
+          particles even when the text makes the section taller than the screen. */}
+      <div data-effect-slot aria-hidden="true" className="absolute inset-x-0 top-1/2 z-[6] h-lvh -translate-y-1/2" />
+      <div data-scrim className="chapter-scrim absolute inset-0 z-[7]" />
       <div data-ui className="relative z-10 w-full px-5 pb-24 pt-20 md:px-10 md:pb-16 md:w-[60%] lg:w-[45%]">
         <div className="mb-3 flex items-center gap-3 font-mono text-sm" style={{ color: colour.accent }}>
           <p data-testid="chapter-label">{chapterLabel(index, project.date)}</p>
