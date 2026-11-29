@@ -1,7 +1,9 @@
 import { test, expect } from './fixtures.ts';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { projects } from '../../src/content/projects.ts';
+import { chapterLabel } from '../../src/content/format.ts';
+import type { Project } from '../../src/content/types.ts';
 
 // Spec §8.3: text over posters and live effects meets WCAG AA. axe can't judge text over images, so this hides each
 // text target, photographs what is behind it, blends the text's colour (with its alpha) over each pixel and judges the
@@ -10,22 +12,24 @@ const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 
 const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
-// The target name and where to find it. Chapter ids are scoped to their section, the fixed chrome is searched page-wide.
-const IN_SECTION: [string, string][] = [
-  ['chapter label', '[data-testid="chapter-label"]'],
-  ['title', 'h2'],
-  ['hook', '.chapter-hook'],
-  ['open project', 'a[href*="/projects/"]'],
-  ['badge', '[data-testid="badge"]'],
-  ['now playing', '[data-testid="now-playing"]'],
-  ['project count', '[data-testid="project-count"]'],
-  ['scroll', '[data-ui] > span:nth-child(2)'],
+// Each target is found by its role or text. `need` says where it must exist; a missing required target fails the run.
+type Target = { name: string; find: (page: Page, project: Project | undefined, index: number) => Locator; need: (c: { project?: Project; phone: boolean; live: boolean }) => boolean };
+const section = (page: Page, id: string) => page.locator(`#${id}`);
+const IN_SECTION: Target[] = [
+  { name: 'chapter label', find: (page, p, i) => section(page, p!.id).getByText(chapterLabel(i, p!.date), { exact: true }), need: (c) => !!c.project },
+  { name: 'title', find: (page, p) => section(page, p!.id).getByRole('heading', { level: 2 }), need: (c) => !!c.project },
+  { name: 'hook', find: (page, p) => section(page, p!.id).getByText(p!.hook, { exact: true }), need: (c) => !!c.project },
+  { name: 'open project', find: (page, p) => section(page, p!.id).getByRole('link', { name: /^Open project/ }), need: (c) => !!c.project },
+  { name: 'badge', find: (page, p) => section(page, p!.id).getByText(p!.badge ?? '\u0000', { exact: true }), need: (c) => !!c.project?.badge },
+  { name: 'now playing', find: (page, p) => section(page, p!.id).getByText(/^Now playing:/), need: (c) => c.project?.homeEffect === 'pico' && c.live },
+  { name: 'project count', find: (page) => section(page, 'opening').getByText(/^\d+ projects$/), need: (c) => !c.project },
+  { name: 'scroll', find: (page) => section(page, 'opening').getByText('Scroll', { exact: true }), need: (c) => !c.project },
 ];
-const CHROME: [string, string][] = [
-  ['Oscar', 'header a'],
-  ['Projects', 'header button'],
-  ['index number', '[data-testid="index-line"] > span:last-child'],
-  ['index pill', '[data-testid="index-pill"] > span:last-child'],
+const CHROME: Target[] = [
+  { name: 'Oscar', find: (page) => page.getByRole('banner').getByRole('link', { name: 'Oscar', exact: true }), need: () => true },
+  { name: 'Projects', find: (page) => page.getByRole('banner').getByRole('button', { name: 'Projects', exact: true }), need: () => true },
+  { name: 'index number', find: (page) => page.getByRole('navigation', { name: 'Chapters' }).getByText(/^0[1-4]$/), need: (c) => !c.phone },
+  { name: 'index pill', find: (page) => page.getByTestId('index-pill').locator('span:not([aria-hidden])'), need: (c) => c.phone },
 ];
 const EFFECT_SECTIONS = new Set(['opening', ...projects.filter((p) => ['chrome-object', 'ascii-object'].includes(p.homeEffect ?? '')).map((p) => p.id)]);
 const IDS = ['opening', ...projects.map((p) => p.id)];
@@ -45,48 +49,62 @@ async function settle(page: Page) {
   }));
 }
 
-async function toRest(page: Page, id: string, live: boolean) {
+type Live = { effect: string; stageAlpha: string; posterOpacity: string };
+
+async function toRest(page: Page, id: string, live: boolean): Promise<Live | undefined> {
   const y = await page.locator(`#${id}`).evaluate((el) => el.getBoundingClientRect().top + window.scrollY + el.getBoundingClientRect().height / 2 - window.innerHeight / 2);
   await page.evaluate((v) => window.scrollTo({ top: v, behavior: 'instant' }), y);
   await settle(page);
-  if (live) {
-    await expect(page.locator('html')).toHaveAttribute('data-rest', id, { timeout: 30_000 });
-    if (EFFECT_SECTIONS.has(id)) {
-      await expect(page.locator(`#${id}`)).toHaveAttribute('data-effect', /^(ready|failed)$/, { timeout: 90_000 });
-      await expect(page.locator('html')).toHaveAttribute('data-stage-alpha', '0', { timeout: 30_000 });
-    }
-    if (id === 'pico-light-show') await expect(page.locator('[data-testid="now-playing"]')).toBeVisible({ timeout: 60_000 });
-    await page.waitForTimeout(2500);
-  } else {
+  if (!live) {
     await page.waitForFunction((sel) => Array.from(document.querySelectorAll(sel)).every((i) => (i as HTMLImageElement).complete), `#${id} img`);
     await page.waitForTimeout(600);
+    return undefined;
   }
+  // A failed effect leaves the poster showing, so the live runs need every section's effect ready and its poster faded out.
+  await expect(page.locator('html')).toHaveAttribute('data-rest', id, { timeout: 30_000 });
+  await expect(page.locator(`#${id}`)).toHaveAttribute('data-effect', 'ready', { timeout: 90_000 });
+  if (EFFECT_SECTIONS.has(id)) await expect(page.locator('html')).toHaveAttribute('data-stage-alpha', '0', { timeout: 30_000 });
+  const poster = page.locator(`#${id} [data-poster]`);
+  await expect.poll(() => poster.evaluate((el) => getComputedStyle(el).opacity), { timeout: 15_000 }).toBe('0');
+  if (id === 'pico-light-show') await expect(page.locator(`#${id}`).getByText(/^Now playing:/)).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(2500);
+  return {
+    effect: (await page.locator(`#${id}`).getAttribute('data-effect')) ?? '',
+    stageAlpha: (await page.locator('html').getAttribute('data-stage-alpha')) ?? '',
+    posterOpacity: await poster.evaluate((el) => getComputedStyle(el).opacity),
+  };
 }
 
 type Item = { name: string; rgba: number[]; size: number; weight: number; box: { x: number; y: number; width: number; height: number } };
 
-async function measure(page: Page, viewport: { width: number; height: number }, id: string): Promise<{ worst: Record<string, number>; failures: string[] }> {
-  const items: Item[] = await page.evaluate(({ id, section, chrome }) => {
-    const out: Item[] = [];
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    const rgba = (css: string) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = css; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
-    const add = (name: string, root: ParentNode, sel: string) => root.querySelectorAll(sel).forEach((n, i) => {
-      const r = n.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) return;
-      if (getComputedStyle(n).visibility === 'hidden') return;
-      n.setAttribute('data-cx', String(out.length));
-      const cs = getComputedStyle(n);
-      out.push({ name: i ? `${name} ${i + 1}` : name, rgba: rgba(cs.color), size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), box: { x: r.x, y: r.y, width: r.width, height: r.height } });
-    });
-    const sec = document.getElementById(id)!;
-    for (const [name, sel] of section) add(name, sec, sel);
-    for (const [name, sel] of chrome) add(name, document, sel);
-    return out;
-  }, { id, section: IN_SECTION, chrome: CHROME });
+async function measure(page: Page, viewport: { width: number; height: number }, id: string, ctx: { phone: boolean; live: boolean }): Promise<{ worst: Record<string, number>; failures: string[] }> {
+  const items: Item[] = [];
+  const failures: string[] = [];
+  const index = projects.findIndex((p) => p.id === id);
+  const project = index >= 0 ? projects[index] : undefined;
+  for (const t of [...IN_SECTION, ...CHROME]) {
+    const need = t.need({ project, phone: ctx.phone, live: ctx.live });
+    if (!need) continue;
+    const found: Item[] = await t.find(page, project, index).evaluateAll((els, start) => {
+      const out: Item[] = [];
+      const c = document.createElement('canvas').getContext('2d')!;
+      const rgba = (css: string) => { c.clearRect(0, 0, 1, 1); c.fillStyle = '#000'; c.fillStyle = css; c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+      els.forEach((n, i) => {
+        const r = n.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || getComputedStyle(n).visibility === 'hidden') return;
+        n.setAttribute('data-cx', String(start + out.length));
+        const cs = getComputedStyle(n);
+        out.push({ name: `#${i}`, rgba: rgba(cs.color), size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), box: { x: r.x, y: r.y, width: r.width, height: r.height } });
+      });
+      return out;
+    }, items.length);
+    if (found.length === 0) failures.push(`${id}: missing target "${t.name}"`);
+    if (t.name === 'index number' && found.length !== projects.length) failures.push(`${id}: ${found.length} index numbers, expected ${projects.length}`);
+    for (const f of found) items.push({ ...f, name: found.length > 1 ? `${t.name} ${f.name.slice(1)}` : t.name });
+  }
   const hide = await page.addStyleTag({ content: '[data-cx] { color: transparent !important; border-color: transparent !important; text-decoration-color: transparent !important; }' });
   await page.waitForTimeout(300);
   const worst: Record<string, number> = {};
-  const failures: string[] = [];
   for (const it of items) {
     const x = Math.max(0, it.box.x);
     const y = Math.max(0, it.box.y);
@@ -125,16 +143,14 @@ for (const [name, viewport, reduced, query] of RUNS) {
       test.setTimeout(reduced ? 240_000 : 900_000);
       await page.goto(query);
       if (!reduced) await expect(page.locator('html')).toHaveAttribute('data-stage', 'live', { timeout: 60_000 });
-      const report: Record<string, Record<string, number>> = {};
+      const report: Record<string, { live?: Live; worst: Record<string, number> }> = {};
       const failures: string[] = [];
       for (const id of IDS) {
-        await toRest(page, id, !reduced);
-        const result = await measure(page, viewport, id);
-        report[id] = result.worst;
+        const state = await toRest(page, id, !reduced);
+        const result = await measure(page, viewport, id, { phone: viewport.width < 768, live: !reduced });
+        report[id] = { ...(state && { live: state }), worst: result.worst };
         failures.push(...result.failures);
       }
-      const all = Object.values(report).flatMap((r) => Object.keys(r));
-      expect(all, 'targets measured').toEqual(expect.arrayContaining(['chapter label', 'title', 'hook', 'open project', 'badge', 'project count', 'scroll', 'Oscar', 'Projects']));
       await testInfo.attach('worst-contrast.json', { body: JSON.stringify(report, null, 1), contentType: 'application/json' });
       expect(failures).toEqual([]);
     });
