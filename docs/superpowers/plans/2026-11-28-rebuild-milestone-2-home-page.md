@@ -21,7 +21,7 @@
 ## Global Constraints
 
 - **Privacy:** the first name "Oscar" only. No surname, school, state, assignment name or email address in any file or commit. Never open, print, copy or commit `privacy.local.json` or `sources.local.json`.
-- **Commits:** use the existing git identity; never change git config. Every message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Don't push.
+- **Commits:** use the existing git identity; never change git config. Every message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Implementers never push; the controller pushes at the end of the milestone.
 - **Never commit:** `raw/`, `screens/`, `.superpowers/`, `components/canvasui/`, `public/draco/`, `out/`, `.next/`, `next-env.d.ts`, `AGENTS.md`, `.impeccable/`.
 - **No third-party requests:** "The built site makes no requests to third parties: no Google Fonts, CDNs, analytics or trackers. This includes the Draco decoder." Every Canvas UI object effect and the stage's own Draco loader use `withBase('/draco/')`.
 - **Canvas UI:** never commit its source and never edit it. Configure it through its props. If a patch looks unavoidable, stop and ask Oscar.
@@ -30,7 +30,7 @@
 - **Dependencies:** three and @types/three stay pinned at 0.185.0. Add no new npm packages.
 - **`CLAUDE.md` is stale.** It describes the old Vite site. Where it disagrees with the spec, the spec wins. Don't edit it; that happens in milestone 4.
 - **Impeccable hook:** Oscar installed the Impeccable plugin, and its hook may print design findings after an edit. The spec decides the design. Keep the chapter label above each title, the mono labels and the 01–04 index even when they're flagged. Note any finding you didn't act on in your report.
-- **Shell:** Git Bash rewrites `BASE_PATH=/portfolio` into a Windows path. Use PowerShell (`$env:BASE_PATH='/portfolio'`) or `MSYS_NO_PATHCONV=1`.
+- **Machine:** a Raspberry Pi 5 (Linux, bash) since 29 Nov 2026. Set the base path inline: `BASE_PATH=/portfolio npm run build`. Every Playwright run needs `PW_CHANNEL=chromium`.
 - **Values from the spec:**
   - particle count per tier is high 40k, mid 20k, low 8k, which is exactly `particleCount(40000, tier)`;
   - a chapter is at rest while its centre is within 15% of a screen height of the viewport centre;
@@ -41,7 +41,7 @@
   - Pico's labels come from `src/lib/led/effects.js`: Power up, Rainbow glitter, Twin comets, Fire, Starfield, Plasma and Heartbeat.
 - **Reduced motion:** no stage and no effects. Each chapter shows its poster and the background tints still change. Smooth scrolling is off, and the HALCYON title appears without decoding.
 - **Copy:** the only new visible strings are the ones this plan quotes. Keep them in Oscar's voice.
-- **Testing:** each task runs `npm test`, `npx tsc --noEmit` and the Playwright specs it names before committing. Task 14 runs everything.
+- **Testing:** each task runs `npm test`, `npx tsc --noEmit` and the Playwright specs it names (with `PW_CHANNEL=chromium`) before committing. Task 14 runs everything.
 
 ## Home page layers, bottom to top
 
@@ -779,8 +779,8 @@ export function stillPath(id: string): string; // '?still=<id>&tier=high': poste
   - In the report, list each finding and what changed. List findings left alone too: the spec decides the chapter label, the mono labels and the index.
 - [ ] **Step 3: Refresh the posters.** If Step 2 changed `stageLayout`, `effectOptions` or a rest scene's framing, re-run `npm run posters`.
 - [ ] **Step 4: Run the full gate.**
-  - `npm run check`, `npm run check:media`, `npm test`, `npx tsc --noEmit`, `npm run build`, `npx playwright test`;
-  - in PowerShell: `$env:BASE_PATH='/portfolio'; npm run build; npm run check:base; npx playwright test; Remove-Item Env:BASE_PATH`;
+  - `npm run check`, `npm run check:media`, `npm test`, `npx tsc --noEmit`, `npm run build`, `PW_CHANNEL=chromium npx playwright test`;
+  - `BASE_PATH=/portfolio npm run build && npm run check:base && BASE_PATH=/portfolio PW_CHANNEL=chromium npx playwright test`, then `npm run build` to restore the local build;
   - `npm run check:history`.
 
   Everything must pass.
