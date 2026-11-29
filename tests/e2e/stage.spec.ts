@@ -175,6 +175,13 @@ test('rotating a phone resizes the stage', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const errors = watchErrors(page);
   await live(page);
+  // HALCYON's shape is loaded at the top too. Both boxes must exist before the rotation, so the boxes after it
+  // can only come from the refit, not from a first fit.
+  await expect.poll(async () => [(await shapeBox(page, 'opening')).inside, (await shapeBox(page, 'halcyon-somatics')).inside]).toEqual([true, true]);
+  const before = {
+    opening: (await shapeBox(page, 'opening')).box.join(','),
+    halcyon: (await shapeBox(page, 'halcyon-somatics')).box.join(','),
+  };
   await page.setViewportSize({ width: 812, height: 375 });
   await expect.poll(() => stageCanvas(page).evaluate((c: HTMLCanvasElement) => {
     const w = document.documentElement.clientWidth;
@@ -183,9 +190,35 @@ test('rotating a phone resizes the stage', async ({ page }) => {
     const buffer = Math.abs(c.width / c.height - c.clientWidth / c.clientHeight) < 0.01;
     return sized && buffer;
   })).toBe(true);
-  await expect.poll(async () => (await shapeBox(page, 'opening')).inside).toBe(true);
+  // The refit lands 150 ms after the resize. Each box changes and fits inside 812×375. The words stay centred
+  // (x 406), and the body moves to the right, at least a quarter of the half-width off centre (the wide-screen
+  // layout), where a box that was only re-projected, not refitted, would still sit near the middle.
+  const centre = (box: number[]) => ((box[0] ?? NaN) + (box[2] ?? NaN)) / 2;
+  await expect.poll(async () => {
+    const opening = await shapeBox(page, 'opening');
+    const halcyon = await shapeBox(page, 'halcyon-somatics');
+    return {
+      opening: { changed: opening.box.join(',') !== before.opening, inside: opening.inside, centred: Math.abs(centre(opening.box) - 406) <= 2 },
+      halcyon: { changed: halcyon.box.join(',') !== before.halcyon, inside: halcyon.inside, onTheRight: centre(halcyon.box) >= 406 * 1.25 },
+    };
+  }).toEqual({
+    opening: { changed: true, inside: true, centred: true },
+    halcyon: { changed: true, inside: true, onTheRight: true },
+  });
   await expect(html(page)).toHaveAttribute('data-stage', 'live');
   expect(errors).toEqual([]);
+});
+
+// Spec §4.1: under About, the particles thin out to a faint drifting field, so it keeps moving at rest.
+test("About's field drifts", async ({ page }) => {
+  await live(page);
+  await goTo(page, 'about');
+  await expect(html(page)).toHaveAttribute('data-rest', 'about');
+  await page.waitForTimeout(1000); // past the 400 ms fades, so only the particles can still be moving
+  const first = await stageCanvas(page).screenshot();
+  await page.waitForTimeout(1000);
+  const second = await stageCanvas(page).screenshot();
+  expect(first.equals(second), 'two shots of the stage, 1 s apart, are identical').toBe(false);
 });
 
 // Review Focus 5: the words are drawn only once Hanken Grotesk has loaded.

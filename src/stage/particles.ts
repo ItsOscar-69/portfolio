@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { DRIFT, SPREAD, waveDelay } from '../lib/handoff.ts';
+import { DRIFT, IDLE, SPREAD, waveDelay } from '../lib/handoff.ts';
 import { PARTICLE_SIZE, STAGE_CAMERA } from '../lib/shapes.ts';
 import type { PointSet } from '../lib/shapes.ts';
 import { mulberry32 } from '../lib/rng.js';
 
 // The stage's particles: one THREE.Points whose vertex shader blends every particle from one shape to the next.
-// The CPU only uploads the two shapes when the pair changes; each frame it sets four uniforms.
+// The CPU only uploads the two shapes when the pair changes; each frame it sets five uniforms.
 
 // A TS constant as a GLSL float literal, so the shader can't drift from src/lib/handoff.ts.
 const f = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
@@ -24,6 +24,7 @@ uniform float uT;
 uniform float uTime;
 uniform float uSize;
 uniform float uPixelRatio;
+uniform float uIdle;
 varying vec3 vColor;
 
 const float PI = 3.141592653589793;
@@ -32,9 +33,11 @@ const float CURL = ${f(DRIFT.curl)};
 const float FALL = ${f(DRIFT.fall)};
 const float FREQUENCY = ${f(DRIFT.frequency)};
 const float SPEED = ${f(DRIFT.speed)};
+const float IDLE_AMPLITUDE = ${f(IDLE.amplitude)};
+const float IDLE_SPEED = ${f(IDLE.speed)};
 const float DISTANCE = ${f(STAGE_CAMERA.distance)};
 
-// particleProgress, curlDrift and particleOffset mirror src/lib/handoff.ts line for line.
+// particleProgress, curlDrift, particleOffset and idleOffset mirror src/lib/handoff.ts line for line.
 float particleProgress(float t, float delay) {
   float x = clamp((t - delay * SPREAD) / (1.0 - SPREAD), 0.0, 1.0);
   return x * x * (3.0 - 2.0 * x);
@@ -58,10 +61,16 @@ vec3 particleOffset(float p, vec3 pos, float time) {
   return vec3(a * c.x * CURL, a * (c.y * CURL - FALL), a * c.z * CURL);
 }
 
+vec3 idleOffset(vec3 pos, float time) {
+  vec3 c = curlDrift(pos, (time * IDLE_SPEED) / SPEED);
+  return vec3(c.x * IDLE_AMPLITUDE, c.y * IDLE_AMPLITUDE, c.z * IDLE_AMPLITUDE);
+}
+
 void main() {
   float p = particleProgress(uT, aDelay);
   vec3 base = mix(aFrom, aTo, p);
-  vec3 pos = base + particleOffset(p, base, uTime);
+  // uIdle is About's field's share of the blend, so the field keeps drifting at rest and nothing else does.
+  vec3 pos = base + particleOffset(p, base, uTime) + uIdle * idleOffset(base, uTime);
   vColor = mix(aFromColor, aToColor, p);
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -111,6 +120,7 @@ export function createParticles(count: number) {
     uAlpha: { value: 1 },
     uSize: { value: PARTICLE_SIZE },
     uPixelRatio: { value: 1 },
+    uIdle: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     vertexShader,
@@ -161,11 +171,13 @@ export function createParticles(count: number) {
       for (const attr of [from, to, fromColor, toColor, delay]) attr.needsUpdate = true;
     },
 
-    update(t: number, time: number, alpha: number, pixelRatio: number): void {
+    // `idle` (0..1) scales the at-rest drift: About's field's share of the blend, 0 for every other pair.
+    update(t: number, time: number, alpha: number, pixelRatio: number, idle: number): void {
       uniforms.uT.value = t;
       uniforms.uTime.value = time;
       uniforms.uAlpha.value = alpha;
       uniforms.uPixelRatio.value = pixelRatio;
+      uniforms.uIdle.value = idle;
       points.visible = alpha > 0;
     },
 

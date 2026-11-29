@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FADE_MS, particleProgress, driftAmount, curlDrift, approach, particleOffset, DRIFT } from '../../src/lib/handoff.ts';
+import { FADE_MS, particleProgress, driftAmount, curlDrift, approach, particleOffset, DRIFT, IDLE, idleOffset } from '../../src/lib/handoff.ts';
 import { mulberry32 } from '../../src/lib/rng.js';
 
 describe('particleProgress', () => {
@@ -52,6 +52,31 @@ describe('particleOffset', () => {
     const mid = particleOffset(0.5, 0, 0, 0, 0);
     const c = curlDrift(0, 0, 0, 0);
     expect(mid[1]).toBeCloseTo(c[1] * DRIFT.curl - DRIFT.fall, 12);
+  });
+});
+
+// About's field drifts at rest (spec §4.1): a gentle offset that keeps moving but never strays far.
+describe('idleOffset', () => {
+  it('is divergence-free and never exceeds IDLE.amplitude', () => {
+    const rng = mulberry32(11);
+    const h = 1e-4;
+    for (let i = 0; i < 20; i++) {
+      const x = (rng() - 0.5) * 6, y = (rng() - 0.5) * 6, z = (rng() - 0.5) * 2, t = rng() * 100;
+      const dx = (idleOffset(x + h, y, z, t)[0] - idleOffset(x - h, y, z, t)[0]) / (2 * h);
+      const dy = (idleOffset(x, y + h, z, t)[1] - idleOffset(x, y - h, z, t)[1]) / (2 * h);
+      const dz = (idleOffset(x, y, z + h, t)[2] - idleOffset(x, y, z - h, t)[2]) / (2 * h);
+      expect(Math.abs(dx + dy + dz)).toBeLessThan(1e-6);
+      expect(Math.hypot(...idleOffset(x, y, z, t))).toBeLessThanOrEqual(IDLE.amplitude);
+    }
+  });
+  it('changes over time', () => {
+    const rng = mulberry32(12);
+    for (let i = 0; i < 20; i++) {
+      const x = (rng() - 0.5) * 6, y = (rng() - 0.5) * 6, z = (rng() - 0.5) * 2, t = rng() * 100;
+      const a = idleOffset(x, y, z, t);
+      const b = idleOffset(x, y, z, t + 1);
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeGreaterThan(0);
+    }
   });
 });
 

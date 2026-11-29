@@ -4,6 +4,7 @@
 export const FADE_MS = 400;
 export const SPREAD = 0.5;
 export const DRIFT = { curl: 0.35, fall: 0.6, frequency: 1.4, speed: 0.25 };
+export const IDLE = { amplitude: 0.06, speed: 0.15 }; // About's field: a smaller, slower drift that runs at rest
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -48,6 +49,13 @@ export function particleOffset(p: number, x: number, y: number, z: number, time:
   const a = driftAmount(p);
   const c = curlDrift(x, y, z, time);
   return [a * c[0] * DRIFT.curl, a * (c[1] * DRIFT.curl - DRIFT.fall), a * c[2] * DRIFT.curl];
+}
+
+// The same curl field on its own slower clock (s = time * IDLE.speed), scaled down: still divergence-free,
+// and |offset| <= IDLE.amplitude because |curlDrift| <= 1.
+export function idleOffset(x: number, y: number, z: number, time: number): [number, number, number] {
+  const c = curlDrift(x, y, z, (time * IDLE.speed) / DRIFT.speed);
+  return [c[0] * IDLE.amplitude, c[1] * IDLE.amplitude, c[2] * IDLE.amplitude];
 }
 
 // Linear move toward target that takes `ms` to cross 0..1, whatever the frame rate.

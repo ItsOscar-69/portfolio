@@ -340,10 +340,14 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
       const target = gate * (from.alpha + (to.alpha - from.alpha) * t);
       alpha = alpha < 0 ? target : approach(alpha, target, delta);
 
-      // At rest nothing moves, so a frame is drawn only when something changed.
+      // About's field drifts even at rest (spec §4.1). `idle` is its share of the blend; 0 during the intro.
+      const isAbout = (i: number) => s.sections[i]?.id === 'about';
+      const idle = intro !== null ? 0 : isAbout(seg.to) ? t : isAbout(seg.from) ? 1 - t : 0;
+
+      // Otherwise nothing moves at rest, so a frame is drawn only when something changed.
       const key = `${t},${alpha},${version}`;
-      if ((t > 0 && t < 1) || key !== drawn) {
-        particles.update(t, time, alpha, dpr);
+      if ((t > 0 && t < 1) || idle > 0 || key !== drawn) {
+        particles.update(t, time, alpha, dpr, idle);
         renderer.render(scene, camera);
         drawn = key;
       }
