@@ -18,7 +18,9 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const FLAT = 0.7; // the progress from which the stack lies flat and face-on: the pose restShape describes
 const COPY_MAX = 512; // restShape samples each image layer from a copy of its texture at most this many px across
 const MIN_ALPHA = 128; // a pixel restShape can land on
-const FILL_WEIGHT = 0.15; // a fill layer gets this share of restShape's particles per unit area, against an image's ink
+// restShape weighs an image layer by its ink area (pixels at MIN_ALPHA or more) and a fill layer by its area times
+// this. At 0.035 the shirt gets about 9% of the particles, the share it had at 0.15 against image layers' whole boxes.
+const FILL_WEIGHT = 0.035;
 
 // '#rrggbb' as the value that reaches the screen: three would otherwise convert it to linear.
 const raw = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);

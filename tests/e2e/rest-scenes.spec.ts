@@ -96,6 +96,14 @@ test('the Pico index line follows the strip', async ({ page }) => {
   expect(colours.some((c) => c !== ACCENT), `line 03 stayed ${ACCENT} for 3 s`).toBe(true);
 });
 
+// Spec §4.3: on a phone a sideways drag reaches the scene and a vertical swipe scrolls. Pinch-zoom stays (ruling R12).
+test('the Pico and DEAD TIRED chapters let a sideways drag through and keep pinch-zoom', async ({ page }) => {
+  await page.goto('');
+  for (const id of ['pico-light-show', 'dead-tired']) {
+    await expect(page.locator(`#${id}`), id).toHaveCSS('touch-action', 'pan-y pinch-zoom');
+  }
+});
+
 test.describe('a rest world that fails', () => {
   test.use({ strictNetwork: false }); // the manifest's 404 is the point
 

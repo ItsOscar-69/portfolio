@@ -9,9 +9,9 @@ import { NowPlaying } from './NowPlaying.tsx';
 export function Chapter({ project, index }: { project: Project; index: number }) {
   const { id, title, hook, badge, colour, homeEffect } = project;
   const pico = homeEffect === 'pico';
-  // The stage's own rest scenes follow the pointer, so a sideways drag reaches them on a phone; a vertical swipe still
-  // scrolls (spec §4.3).
-  const drag = pico || homeEffect === 'layers' ? ' touch-pan-y' : '';
+  // The stage's own rest scenes follow the pointer, so a sideways drag reaches them on a phone, while a vertical swipe
+  // still scrolls and a pinch still zooms (spec §4.3).
+  const drag = pico || homeEffect === 'layers' ? ' touch-pan-y touch-pinch-zoom' : '';
   return (
     <section id={id} data-chapter={id} data-section={id} data-effect="off" data-pico={pico ? 'stopped' : undefined} style={{ backgroundColor: colour.tint }} className={`relative flex min-h-screen items-end overflow-hidden${drag}`}>
       <div data-poster className="absolute inset-0 z-0">
