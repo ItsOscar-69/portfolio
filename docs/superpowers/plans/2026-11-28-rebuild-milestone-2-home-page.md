@@ -63,6 +63,7 @@
   - `data-stage` = `off`, `loading`, `live` or `failed`;
   - `data-stage-tier`;
   - `data-stage-shapes`, such as `words:8000,body:8000`;
+  - `data-stage-alpha` = the particles' alpha to 2 dp, such as `1`, `0.35` or `0`, written when it changes (ruling R15);
   - `data-rest` = the id of the section at rest, or empty;
   - `data-words-font`;
   - `data-still` and `data-still-ready`.

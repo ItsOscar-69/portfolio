@@ -10,6 +10,7 @@ export function About() {
       <h2 className="max-w-3xl text-3xl leading-tight md:text-5xl">Claude Code wrote the code. I picked the idea and the style.</h2>
       <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[var(--muted)]">I reviewed every milestone and asked for the changes I wanted. It was planned as a design spec first, then built one step at a time, with tests at each step.</p>
       <p className="mt-6 font-mono text-sm">Next.js · three.js · Canvas UI · no trackers, no requests to other sites</p>
+      <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">The 3D effects use <a href="https://canvasui.dev" className="underline underline-offset-4">Canvas UI</a> by David Haz. Its code is downloaded at setup and isn&apos;t in this repo.</p>
       <ul className="mt-10 max-w-xl divide-y divide-[var(--hairline)] border-y border-[var(--hairline)]">
         {projects.map((p) => (
           <li key={p.id} className="flex items-baseline justify-between gap-4 py-3">

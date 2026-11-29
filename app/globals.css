@@ -29,6 +29,10 @@ body {
 [data-scrim], [data-ui] { pointer-events: none; }
 [data-ui] :is(a, button, h1, h2, h3, h4, p) { pointer-events: auto; }
 
+/* Canvas UI's canvases set touch-action: none inline, which would trap a swipe. Over a rest effect a vertical swipe
+   scrolls the page and a pinch zooms it, while a sideways drag still reaches the effect (spec §4.3, ruling R12). */
+[data-effect-slot] canvas { touch-action: pan-y pinch-zoom !important; }
+
 /* The particle stage shows only while it's live. Then the posters fade out under it, except where a chapter's
    effect has failed; if the stage fails, they fade back. */
 [data-stage-canvas] { opacity: 0; transition: opacity 400ms ease; }

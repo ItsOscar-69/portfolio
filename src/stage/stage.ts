@@ -155,6 +155,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     for (const el of sectionEls.values()) delete el.dataset.shapeBox;
     delete html.dataset.stageTier;
     delete html.dataset.stageShapes;
+    delete html.dataset.stageAlpha;
     delete html.dataset.wordsFont;
     store.set({ stage: 'off', wordsUrl: null });
   };
@@ -322,6 +323,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     }
 
     let time = 0, last = 0, alpha = -1, live = false;
+    let shownAlpha = ''; // <html data-stage-alpha>: the particle alpha to 2 dp, for the tests
     let pairFrom: PointSet | null = null, pairTo: PointSet | null = null;
     let drawn = '';
     let moving = false, movingFrom = -1, movingTo = -1;
@@ -369,13 +371,20 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
         version += 1;
       }
 
-      // At rest, the particles fade out once that section's own effect is ready to take over.
+      // At rest, the particles fade out once that section's own effect is ready to take over, or has failed and left
+      // its poster showing (ruling R14).
       const rest = restIndex(y, s.vh, s.sections);
       const restId = rest >= 0 ? s.sections[rest]?.id : undefined;
-      const gate = restId !== undefined && s.effects[restId] === 'ready' ? 0 : 1;
+      const effect = restId === undefined ? undefined : s.effects[restId];
+      const gate = effect === 'ready' || effect === 'failed' ? 0 : 1;
       const target = gate * (from.alpha + (to.alpha - from.alpha) * t);
       const first = alpha < 0; // the first frame starts at its targets
       alpha = first ? target : approach(alpha, target, delta);
+      const rounded = String(Math.round(alpha * 100) / 100);
+      if (rounded !== shownAlpha) {
+        shownAlpha = rounded;
+        html.dataset.stageAlpha = rounded;
+      }
 
       // Meanwhile that section's rest scene fades in, once its world is ready.
       for (let i = 0; i < s.sections.length; i++) {
