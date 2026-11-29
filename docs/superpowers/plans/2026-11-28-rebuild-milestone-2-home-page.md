@@ -492,7 +492,7 @@ export function bodyPoints(svgText: string, count: number, rng: () => number, la
 export function createParticles(count: number): {
   points: THREE.Points;
   setSegment(from: PointSet, to: PointSet, rng: () => number): void; // uploads both shapes and their colours, plus waveDelay per particle
-  update(t: number, time: number, alpha: number, pixelRatio: number): void;
+  update(t: number, time: number, alpha: number, pixelRatio: number, idle: number): void; // idle: the About field's drift weight (ruling R10)
   dispose(): void;
 };
 // stage.ts
