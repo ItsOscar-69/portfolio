@@ -104,12 +104,14 @@ const SHOTS = [
       await page.waitForTimeout(500);
     },
     after: async (page) => {
+      // The menu's own close listener hands focus back to the Projects button. This one is added after it, so it runs
+      // after it, and blurs the button: its keyboard focus ring would otherwise show in every later shot.
+      await page.evaluate(() => document.querySelector('dialog')?.addEventListener('close', () => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        window.__menuClosed = true;
+      }, { once: true }));
       await page.keyboard.press('Escape');
-      await until(page, 'the menu to close', () => document.querySelector('dialog')?.open === false);
-      // The dialog's close event hands focus back to the Projects button. Once it has, blur it, or its keyboard focus
-      // ring would show in every later shot.
-      await until(page, 'focus to return to Projects', () => !!document.activeElement?.matches('header button'));
-      await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
+      await until(page, 'the menu to close', () => window.__menuClosed === true);
     },
   },
   { name: 'opening-to-halcyon', take: (page) => halfway(page, 'opening', HALCYON) },
