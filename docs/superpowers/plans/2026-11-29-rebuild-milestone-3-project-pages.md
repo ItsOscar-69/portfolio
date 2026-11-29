@@ -177,6 +177,7 @@ export function CodePanel(props: { id: string; file: string; caption: string }):
 - **`runWorld`:**
   - makes its own `WebGLRenderer` with DPR `min(devicePixelRatio, TIER_SETTINGS[tier].dprCap)` and the tier from `pickTier` unless one is given;
   - imports the world module dynamically, calls `create`, and applies bloom through `createBloom` and `bloomFor` when the world asks for it;
+  - draws the worlds' colours with no colour conversion, exactly as the home page's rest scenes do (milestone 2 Task 10: the `pico` and `layers` worlds output pass-through colours, see their header comments; global colour management stays on for Canvas UI). Match `src/stage/rest-scenes.ts`'s renderer setup, or the strip and the layers look too bright;
   - calls the world's `update({ time, delta, progress, pointer, tier })` every frame, with the input defaulting to `{ progress: 1, pointer: { x: 0, y: 0 } }` (the rest pose milestone 2 uses for Pico) until `setInput` changes it;
   - resizes with a `ResizeObserver` on the canvas;
   - renders only while the canvas is on screen (`IntersectionObserver`) and the tab is visible;
@@ -250,7 +251,7 @@ export function PeelDesign(props: { design: ReactNode; skeleton: ReactNode }): J
     - `reduced motion leaves the design plain`: `peel-host` is `off`, and the toggle still works.
 - [ ] **Step 2: Run them and see them fail.** Run: `npx vitest run tests/unit/layers-progress.test.ts` and `PW_CHANNEL=chromium npx playwright test tests/e2e/demos.spec.ts tests/e2e/page-effects.spec.ts`. Expected: FAIL. `layers-progress.ts` isn't found, and there's no `layers-demo`, `peel-host` or skeleton toggle.
 - [ ] **Step 3: Implement.**
-  - **`LayersDemo`** (client) renders a `WorldCanvas` for `layers` with options `{ manifest: withBase('/projects/dead-tired/layers/layers.json'), background: '#121111', palette: ['#bca775', '#8c1f25'] }` and the DEAD TIRED poster as its still. It feeds `progress` from `layersProgress` on scroll and `pointermove` (pointer distance from the demo's centre, normalised by half its size, eased with `damp(0.08, delta)`), and writes `data-progress` rounded to 2 places. The section gets `touch-action: pan-y`.
+  - **`LayersDemo`** (client) renders a `WorldCanvas` for `layers` with options `{ manifest: withBase('/projects/dead-tired/layers/layers.json'), background: '#121111', palette: ['#bca775', '#8c1f25'] }` and the DEAD TIRED poster as its still. It feeds `progress` from `layersProgress` on scroll and `pointermove` (pointer distance from the demo's centre, normalised by half its size, eased with `damp(0.08, delta)`), and writes `data-progress` rounded to 2 places. The section gets `touch-action: pan-y pinch-zoom` (milestone 2 ruling R12: plain `pan-y` would block pinch-zoom).
     - Under reduced motion it holds 0.7 until a "Play" button (`aria-pressed`) is pressed. The button only appears under reduced motion.
   - **`PeelDesign`** (client): two stacked views in one box. `design-view` holds Canvas UI's `Peel` around `design`, with `under` = `skeleton` and `side: 'right'`, in the page-effect host pattern. `skeleton-view` holds `skeleton` alone.
     - The toggle is `<button type="button" aria-pressed>` with the fixed label "Show the skeleton". Pressed, it crossfades over 400 ms: `design-view` to opacity 0 (and `inert`), `skeleton-view` to 1. Peel stays mounted while hidden.

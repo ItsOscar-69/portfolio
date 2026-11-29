@@ -622,7 +622,7 @@ export function createRestScenes(opts: { renderer: THREE.WebGLRenderer; tier: st
       - The pointer at an edge gives progress 0.42, about a third of the full spread, so the layers visibly shift apart (spec §6.1).
       - Task 14 may tune the 0.4.
     - The pointer comes from window `pointermove` for every pointer type, normalised to −1…1 and eased with `damp(0.08, delta)`. It eases back to 0 after `pointerup` or `pointercancel` from touch.
-    - The Pico and DEAD TIRED sections get `touch-action: pan-y`, so a sideways drag reaches them on a phone while a vertical swipe still scrolls (spec §4.3).
+    - The Pico and DEAD TIRED sections get `touch-action: pan-y pinch-zoom` (ruling R12: plain `pan-y` would also block pinch-zoom), so a sideways drag reaches them on a phone while a vertical swipe still scrolls (spec §4.3).
   - **Layers options:** `{ manifest: withBase('/' + shape.manifest), background: project.colour.tint, palette: ['#bca775', '#8c1f25'] }`.
   - **Status:** a created world sets `effects[id]` to `ready`. A world that fails sets it to `failed` (the poster shows) and logs `console.error` once.
   - **The strip:** while the Pico scene renders, every 100 ms, set `store.strip = { colour: stripColour(state.colours), effect: label }`, with the label looked up from `POWER_UP` and `EFFECTS` by name. Otherwise set it to `{ colour: null, effect: null }`. Write `data-pico` too.
@@ -682,7 +682,7 @@ export function RestEffect(props: { kind: EffectKind; sectionId: string; options
       - the stage canvas never fired `webglcontextlost`;
       - no console message contains `Too many active WebGL contexts`.
     - Review Focus 1: `on a touch phone a swipe over an effect scrolls the page`:
-      - in a context with `isMobile` and `hasTouch` at 375×812, at rest on HALCYON, every effect canvas has computed `touch-action: pan-y`;
+      - in a context with `isMobile` and `hasTouch` at 375×812, at rest on HALCYON, every effect canvas has computed `touch-action: pan-y pinch-zoom` (ruling R12);
       - a CDP `Input.synthesizeScrollGesture` with `gestureSourceType: 'touch'` and `yDistance: -400`, started over the effect, increases `scrollY`.
     - `the mouse wheel over an effect scrolls the page`.
     - `a failing effect keeps its poster`: with `strictNetwork` off, route `body-silhouette.svg` to a 404. HALCYON's `data-effect` becomes `failed`, its poster has opacity 1, and the stage stays `live`.
@@ -695,7 +695,7 @@ export function RestEffect(props: { kind: EffectKind; sectionId: string; options
     - sets the status to `loading` on mount, `ready` on `onLoad`, and `failed` on `onError` or a caught error, with `console.error`;
     - is visible (opacity 1, 400 ms transition) only while `store.rest` is its section and its status is `ready`;
     - gets `pointer-events: none` whenever it isn't at rest;
-    - on touch screens, a stylesheet rule `[data-effect-slot] canvas { touch-action: pan-y !important; }` overrides Canvas UI's inline `touch-action: none`. A vertical swipe then scrolls the page, while a sideways drag still reaches the effect (spec §4.3). This is CSS on our page, not an edit to Canvas UI;
+    - on touch screens, a stylesheet rule `[data-effect-slot] canvas { touch-action: pan-y pinch-zoom !important; }` overrides Canvas UI's inline `touch-action: none` (ruling R12: keep pinch-zoom). A vertical swipe then scrolls the page, while a sideways drag still reaches the effect (spec §4.3). This is CSS on our page, not an edit to Canvas UI;
     - on unmount, queues `canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()` with `queueMicrotask`, so it runs after Canvas UI's own cleanup and frees the context at once.
   - **`HomeClient`** portals a `RestEffect` into the `[data-effect-slot]` of each section in `mountedSections()` that has a Canvas UI effect: the opening, `chrome-object` and `ascii-object`.
     - It does this only while `stage` is `live`, and for the opening only once `wordsUrl` is set.
