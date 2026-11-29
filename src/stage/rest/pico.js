@@ -2,15 +2,32 @@ import * as THREE from 'three';
 import { NUM_LEDS } from '../../lib/led/maths.js';
 import { sharedPlayer } from '../../lib/led/player.js';
 import { damp } from '../../lib/motion.js';
+import { jitterAround } from '../../lib/shapes.ts';
 
 // Oscar's 20-LED strip on a gentle curve, lit frame by frame by the port of his boot.py (src/lib/led/). Each LED is
 // an instanced sphere in the colour boot.py computes, with a soft halo; the stage's bloom (high and mid tiers)
 // adds the glow on top. The show is the page's shared player: this world drives it while the chapter is live, and
-// the page's controls (src/ui/light-show.js) pick effects and pause it.
+// the page's controls (src/demos/light-show.js) pick effects and pause it.
+// Its colours are the values that reach the screen, so draw it without colour conversion: into a render target that
+// is copied straight to the screen (the home stage), or with outputColorSpace = LinearSRGBColorSpace.
 const LED_RADIUS = 0.055;
 const HALO_SIZE = 0.34; // world units across a fully lit LED's halo
 const STRIP_HALF_WIDTH = 2.05; // half the strip's width, ends included, for fitting it on screen
 const BLOOM = { strength: 0.5, radius: 0.4, threshold: 0.3 };
+const REST = { progress: 1, pointer: { x: 0, y: 0 } }; // the pose restShape describes
+const SPARK_RADIUS = 0.08; // how far restShape's particles stray from their bead, in strip units
+const LIT = 24; // a bead counts as lit when its brightest channel is above this, as in stripColour (src/lib/colour.ts)
+const UNLIT_SPARK = 0.35; // an unlit bead's particles are the accent at this brightness
+
+// '#rrggbb' as the value that reaches the screen: three would otherwise convert it to linear.
+const raw = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+
+// The strip's turn and tilt for a chapter progress and pointer: turned to show the curve at 0, facing you by 0.6.
+function poseAt(progress, pointer) {
+  const a = Math.min(1, progress / 0.6);
+  const e = a * a * (3 - 2 * a);
+  return { turn: -0.5 * (1 - e) + pointer.x * 0.2, tilt: 0.08 + 0.35 * (1 - e) + pointer.y * 0.1 };
+}
 
 const haloVertex = /* glsl */ `
 attribute vec3 aColor;
@@ -54,7 +71,8 @@ function ribbon(curve, height, samples = 96) {
 
 export default {
   name: 'pico',
-  async create() {
+  // options.progress: the progress it starts posed at (0 by default). options.accent: restShape's unlit sparks.
+  async create(stage, options = {}) {
     const player = sharedPlayer();
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-1.95, -0.05, -0.45),
@@ -73,9 +91,9 @@ export default {
     const inFront = (i, d) => at[i].clone().addScaledVector(facing[i], d);
 
     const stripGeometry = ribbon(curve, 0.2);
-    const stripMaterial = new THREE.MeshBasicMaterial({ color: '#141414', side: THREE.DoubleSide });
+    const stripMaterial = new THREE.MeshBasicMaterial({ color: raw('#141414'), side: THREE.DoubleSide });
     const packageGeometry = new THREE.BoxGeometry(0.13, 0.13, 0.03);
-    const packageMaterial = new THREE.MeshBasicMaterial({ color: '#34322e', depthWrite: false }); // no depth write, so the halo isn't clipped by a package corner
+    const packageMaterial = new THREE.MeshBasicMaterial({ color: raw('#34322e'), depthWrite: false }); // no depth write, so the halo isn't clipped by a package corner
     const packages = new THREE.InstancedMesh(packageGeometry, packageMaterial, NUM_LEDS);
     packages.renderOrder = 0.5; // after the ribbon, before the halos
     const ledGeometry = new THREE.SphereGeometry(LED_RADIUS, 20, 14);
@@ -108,9 +126,10 @@ export default {
 
     const strip = new THREE.Group();
     strip.add(new THREE.Mesh(stripGeometry, stripMaterial), packages, leds, halos);
-    strip.rotation.set(0.43, -0.5, 0); // the pose at progress 0, so the strip doesn't swing round when the chapter opens
+    const start = poseAt(options.progress ?? 0, REST.pointer);
+    strip.rotation.set(start.tilt, start.turn, 0); // posed for where it starts, so the strip doesn't swing round as it appears
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#090909');
+    scene.background = raw('#090909');
     scene.add(strip);
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
     camera.position.set(0, 0.35, 4.6);
@@ -118,6 +137,7 @@ export default {
 
     const colour = new THREE.Color();
     const level = (v) => Math.max(0, Math.min(255, v)) / 255; // boot.py never clamps below 0
+    const spark = raw(options.accent ?? '#ff9ad8').multiplyScalar(UNLIT_SPARK);
     let shownFrame = -1;
     function paint(colours) {
       colours.forEach(([r, g, b], i) => {
@@ -142,12 +162,42 @@ export default {
           shownFrame = state.frame;
           paint(state.colours);
         }
-        const a = Math.min(1, progress / 0.6); // turned to show the curve at 0, facing you by 0.6
-        const e = a * a * (3 - 2 * a);
-        const turn = -0.5 * (1 - e) + pointer.x * 0.2;
-        const tilt = 0.08 + 0.35 * (1 - e) + pointer.y * 0.1;
+        const { turn, tilt } = poseAt(progress, pointer);
         strip.rotation.y += (turn - strip.rotation.y) * damp(0.06, delta);
         strip.rotation.x += (tilt - strip.rotation.x) * damp(0.06, delta);
+      },
+      // The particles' version of the strip at rest, in NDC: count / 20 particles around each bead, in the bead's
+      // colour now if it's lit, otherwise the accent's sparks. z is 0: the stage lays the shape flat (rest-scenes.ts).
+      restShape(count, rng) {
+        const saved = strip.rotation.clone();
+        const rest = poseAt(REST.progress, REST.pointer);
+        strip.rotation.set(rest.tilt, rest.turn, 0);
+        const toNdc = new THREE.Matrix4();
+        try {
+          strip.updateMatrixWorld(true);
+          camera.updateMatrixWorld();
+          toNdc.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(strip.matrixWorld);
+        } finally {
+          strip.rotation.copy(saved);
+        }
+        const positions = new Float32Array(count * 3);
+        const colors = new Float32Array(count * 3);
+        const p = new THREE.Vector3();
+        let written = 0;
+        for (let i = 0; i < NUM_LEDS; i++) {
+          const n = Math.floor(count / NUM_LEDS) + (i < count % NUM_LEDS ? 1 : 0);
+          const [r, g, b] = player.state.colours[i];
+          const tint = Math.max(r, g, b) > LIT ? [level(r), level(g), level(b)] : [spark.r, spark.g, spark.b];
+          const bead = inFront(i, 0.045);
+          const set = jitterAround(new Float32Array([bead.x, bead.y, bead.z]), new Float32Array(tint), n, rng, SPARK_RADIUS);
+          colors.set(set.colors, written * 3);
+          for (let j = 0; j < n; j++, written++) {
+            p.fromArray(set.positions, j * 3).applyMatrix4(toNdc);
+            positions[written * 3] = p.x;
+            positions[written * 3 + 1] = p.y;
+          }
+        }
+        return { positions, colors };
       },
       resize(width, height, dpr) {
         camera.aspect = width / height;

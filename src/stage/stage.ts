@@ -13,19 +13,23 @@ import type { PointSet } from '../lib/shapes.ts';
 import { TIER_SETTINGS, particleCount, pickTier } from '../lib/tier.js';
 import { createFpsMeter } from './fps.js';
 import { createParticles } from './particles.ts';
+import { createRestScenes, trackPointer, whenSettled } from './rest-scenes.ts';
+import type { RestScenes } from './rest-scenes.ts';
 import { bodyPoints } from './shapes/body.ts';
 import { piPoints } from './shapes/pi.ts';
 import { wordsCanvas, wordsPoints } from './shapes/words.ts';
 
 // The home page's particle stage: one fixed, transparent WebGL 2 canvas behind the chapters. Each section has a
 // shape; between two section centres the particles leave one in waves, drift and flow down, then gather into the
-// next (src/lib/handoff.ts). The status goes to the store, and HomeClient mirrors it to <html data-stage>.
+// next (src/lib/handoff.ts). At rest on Pico or DEAD TIRED, the stage's own rest scene fades in over the particles
+// (rest-scenes.ts). The status goes to the store, and HomeClient mirrors it to <html data-stage>.
 
 export interface StageHandle { dispose(): void }
 type Tier = 'high' | 'mid' | 'low';
 type Build = (aspect: number) => PointSet; // the same points every time, fitted to the aspect
 
-interface Shape { id: string; name: string; build: Build | null; set: PointSet | null; aspect: number; ready: Promise<void> }
+// `live`: the shape follows something that changes (the strip's colours), so it's rebuilt as each hand-off starts.
+interface Shape { id: string; name: string; live: boolean; build: Build | null; set: PointSet | null; aspect: number; ready: Promise<void> }
 
 const INTRO_MS = 1600; // the cloud gathering into the words, at the top of the page only
 const REFIT_MS = 150; // shapes are refitted this long after the aspect ratio stops changing
@@ -74,7 +78,7 @@ async function glbPoints(url: string, count: number, rng: () => number): Promise
 }
 
 // What each section turns into. Each build re-seeds its rng, so a refit samples the very same points.
-function shapeSource(id: string, index: number, count: number, words: () => Promise<HTMLCanvasElement>): { name: string; load: () => Promise<Build> } {
+function shapeSource(id: string, index: number, count: number, words: () => Promise<HTMLCanvasElement>, scenes: RestScenes, store: HomeStore): { name: string; live?: boolean; load: () => Promise<Build> } {
   const rng = () => mulberry32(7919 * (index + 1));
   if (id === 'opening') {
     return { name: 'words', load: async () => { const canvas = await words(); return (a) => wordsPoints(canvas, count, rng(), stageLayout('words', a)); } };
@@ -89,8 +93,18 @@ function shapeSource(id: string, index: number, count: number, words: () => Prom
   if (shape.kind === 'glb') {
     return { name: 'pi', load: async () => { const raw = await glbPoints(withBase('/' + shape.src), count, rng()); return (a) => normalizePoints(raw, stageLayout('pi', a)); } };
   }
-  // The strip and the shirt: a cloud in the project's accent, until their rest scenes provide the real shapes.
-  return { name: shape.kind === 'led' ? 'led' : 'shirt', load: async () => { const set = cloudPoints(count, rng(), [project.colour.accent]); return () => set; } };
+  if (shape.kind === 'led' || shape.kind === 'layers') {
+    // The strip and the shirt come from their rest worlds. If a world fails, its poster shows, and its particles are
+    // a cloud in the project's accent.
+    const load = async (): Promise<Build> => {
+      scenes.ensure(index);
+      await whenSettled(store, id);
+      let cloud: PointSet | null = null;
+      return (a) => scenes.shape(index, count, rng(), a) ?? (cloud ??= cloudPoints(count, rng(), [project.colour.accent]));
+    };
+    return { name: shape.kind === 'led' ? 'led' : 'shirt', live: shape.kind === 'led', load };
+  }
+  throw new Error(`no shape for the section "${id}"`);
 }
 
 // The points' box on screen, in CSS px: left,top,right,bottom.
@@ -117,6 +131,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
   let failed = false;
   let raf = 0;
   let wordsUrl: string | null = null;
+  let scenes: RestScenes | null = null;
 
   // Any failure ends the stage for this visit: one error, the loop stops, and the posters come back.
   const fail = (err: unknown) => {
@@ -125,6 +140,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     console.error('[stage] The particle stage stopped, so the posters show instead.', err);
+    try { scenes?.dispose(); } catch { /* the posters come back either way */ } // stops the strip and its label
     store.set({ stage: 'failed' });
   };
 
@@ -175,6 +191,10 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     scene.add(particles.points);
     cleanups.push(() => particles.dispose());
     const cloud = cloudPoints(count, mulberry32(1), ACCENTS); // the intro's start, and any shape still loading
+    const restScenes = createRestScenes({ renderer, tier, store });
+    scenes = restScenes;
+    cleanups.push(() => restScenes.dispose());
+    const pointerAt = trackPointer(cleanups);
 
     let width = 0, height = 0, dpr = 1;
     let version = 0; // bumps whenever what's on screen must be redrawn even though t and alpha haven't moved
@@ -223,6 +243,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
       renderer.setSize(w, h, false); // CSS sizes the canvas; this sizes its drawing buffer
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      restScenes.resize(w, h, dpr);
       version += 1;
       window.clearTimeout(refitTimer);
       refitTimer = window.setTimeout(refitAll, REFIT_MS);
@@ -256,8 +277,8 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     const ensure = (index: number) => {
       const id = store.get().sections[index]?.id;
       if (shapes.has(index) || id === undefined) return;
-      const source = shapeSource(id, index, count, words);
-      const s: Shape = { id, name: source.name, build: null, set: null, aspect: 0, ready: Promise.resolve() };
+      const source = shapeSource(id, index, count, words, restScenes, store);
+      const s: Shape = { id, name: source.name, live: source.live ?? false, build: null, set: null, aspect: 0, ready: Promise.resolve() };
       shapes.set(index, s);
       s.ready = source.load().then((build) => {
         if (shapes.get(index) !== s || failed || disposed) return; // dropped while it loaded
@@ -303,6 +324,8 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     let time = 0, last = 0, alpha = -1, live = false;
     let pairFrom: PointSet | null = null, pairTo: PointSet | null = null;
     let drawn = '';
+    let moving = false, movingFrom = -1, movingTo = -1;
+    const mixes: number[] = []; // each section's rest scene opacity, 0 for sections without one
     const step = (now: number) => {
       const delta = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 0; // a long pause doesn't jump
       last = now;
@@ -322,6 +345,19 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
           publishWords();
         }
       }
+      // A hand-off starts when t leaves 0 or 1, or the pair changes mid-move after a jump. A live shape (the strip)
+      // takes its colours from that moment; the pair already flips at a section's centre while the strip still plays.
+      const nowMoving = intro === null && seg.t > 0 && seg.t < 1;
+      if (nowMoving && (!moving || seg.from !== movingFrom || seg.to !== movingTo)) {
+        for (const i of [seg.from, seg.to]) {
+          const shape = shapes.get(i);
+          if (shape?.live && shape.build) fit(shape);
+        }
+      }
+      moving = nowMoving;
+      movingFrom = seg.from;
+      movingTo = seg.to;
+
       const setOf = (i: number) => shapes.get(i)?.set ?? cloud;
       const from = intro !== null ? cloud : setOf(seg.from);
       const to = intro !== null ? setOf(0) : setOf(seg.to);
@@ -338,17 +374,29 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
       const restId = rest >= 0 ? s.sections[rest]?.id : undefined;
       const gate = restId !== undefined && s.effects[restId] === 'ready' ? 0 : 1;
       const target = gate * (from.alpha + (to.alpha - from.alpha) * t);
-      alpha = alpha < 0 ? target : approach(alpha, target, delta);
+      const first = alpha < 0; // the first frame starts at its targets
+      alpha = first ? target : approach(alpha, target, delta);
+
+      // Meanwhile that section's rest scene fades in, once its world is ready.
+      for (let i = 0; i < s.sections.length; i++) {
+        const aim = i === rest && restScenes.ready(i) ? 1 : 0;
+        mixes[i] = first ? aim : approach(mixes[i] ?? 0, aim, delta);
+      }
+      const pointer = pointerAt(delta);
 
       // About's field drifts even at rest (spec §4.1). `idle` is its share of the blend; 0 during the intro.
       const isAbout = (i: number) => s.sections[i]?.id === 'about';
       const idle = intro !== null ? 0 : isAbout(seg.to) ? t : isAbout(seg.from) ? 1 - t : 0;
 
-      // Otherwise nothing moves at rest, so a frame is drawn only when something changed.
-      const key = `${t},${alpha},${version}`;
-      if ((t > 0 && t < 1) || idle > 0 || key !== drawn) {
+      // A rest scene animates, so it's drawn every frame while it shows. Otherwise nothing moves at rest, and a frame
+      // is drawn only when something changed (the mixes are in the key, so a scene that has just faded out is cleared).
+      const showing = mixes.some((m) => m > 0);
+      const key = `${t},${alpha},${version},${mixes.join(',')}`;
+      if ((t > 0 && t < 1) || idle > 0 || showing || key !== drawn) {
         particles.update(t, time, alpha, dpr, idle);
         renderer.render(scene, camera);
+        const frame = { time, delta, pointer };
+        mixes.forEach((mix, i) => restScenes.render(i, mix, frame));
         drawn = key;
       }
       if (!live) {

@@ -13,7 +13,8 @@ export function ChapterIndex() {
   const stripColour = useHome((s) => s.strip.colour);
   // sections: 0 is the opening, 1 to 4 the chapters, 5 About.
   const active = current >= 1 && current <= projects.length ? current - 1 : -1;
-  const colourOf = (i: number) => (projects[i].id === 'pico-light-show' ? (stripColour ?? projects[i].colour.accent) : projects[i].colour.accent);
+  // Pico's line follows the strip's live colour while it plays, and keeps its accent otherwise (spec §4.4).
+  const colourOf = (i: number) => (projects[i].homeEffect === 'pico' ? (stripColour ?? projects[i].colour.accent) : projects[i].colour.accent);
 
   const label = active >= 0
     ? `${num(active)} · ${projects[active].shortTitle ?? projects[active].title}`
