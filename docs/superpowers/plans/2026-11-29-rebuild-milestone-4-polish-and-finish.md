@@ -16,10 +16,30 @@
 
 ## Global Constraints
 
-- Every Global Constraint in the milestone 3 plan applies here too: privacy, commits and the trailer, never-commit paths, no third-party requests, Canvas UI untouched, Next.js docs first, `withBase`, no new packages, the Impeccable hook, the Pi machine notes (`PW_CHANNEL=chromium`, bash), and the reduced-motion and no-WebGL rules.
-- **`CLAUDE.md` may change now,** in Task 8 only.
-- **Pushing:** the controller pushes `nextjs-rebuild` after each gate, once `npm run check:history` passes. **Merging into `main` needs Oscar's explicit sign-off** in this session, after his read-through and phone check. Enabling GitHub Pages or running the deploy job is out of scope (spec §11).
-- **Copy:** Oscar's edits from Task 7 are final. Don't reword his lines afterwards.
+- **Privacy:** the first name "Oscar" only. No surname, school, state, assignment name or email address in any file or commit. Never open, print, copy or commit `privacy.local.json` or `sources.local.json`.
+- **Commits:** use the existing git identity; never change git config. Every message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; this project's trailer wins over any model name a harness suggests. Implementers never push. The controller pushes `nextjs-rebuild` after each gate, once `npm run check:history` passes (Oscar's standing permission, 29 Nov 2026). **Merging into `main` needs Oscar's explicit go-ahead** in the session, after his read-through and phone check. Enabling GitHub Pages or running the deploy job is out of scope (spec §11).
+- **Never commit:** `raw/`, `screens/`, `.superpowers/`, `components/canvasui/`, `public/draco/`, `out/`, `.next/`, `next-env.d.ts`, `AGENTS.md`, `.impeccable/`.
+- **Commit discipline:** stage files by name, as each commit step lists them, never with `git add -A` or `git add .`. If a task touched a file its list doesn't name, add it by name and say why in the report. Before every `git commit`, run the staged-files guard, which must print nothing:
+  ```bash
+  git diff --cached --name-only | grep -E '^(raw|screens|\.superpowers|components/canvasui|public/draco|out|\.next|\.impeccable)/|^(next-env\.d\.ts|AGENTS\.md|privacy\.local\.json|sources\.local\.json)$' && echo "STOP: a never-commit file is staged"
+  ```
+  Canvas UI's licence forbids redistributing its source, so a staged `components/canvasui/` file is a blocker: unstage it and report it.
+- **No third-party requests:** "The built site makes no requests to third parties: no Google Fonts, CDNs, analytics or trackers. This includes the Draco decoder."
+- **Canvas UI:** never commit its source and never edit it. Configure it through its props. If a patch looks unavoidable, stop and ask Oscar.
+- **Next.js 16.4.6:** read the relevant guide in `node_modules/next/dist/docs/` before writing code. Dynamic imports: `01-app/02-guides/lazy-loading.md`. `ssr: false` only works inside a Client Component. Server Components may pass server-rendered JSX to Client Components as `children` or other props.
+- **Base path:** every URL Next.js doesn't prefix itself goes through `withBase(path)`: images, posters, GLBs, the layers manifest, `boot.py`, the HALCYON iframe.
+- **Dependencies:** three and @types/three stay at 0.185.0. Add no new npm packages.
+- **`CLAUDE.md` is stale** (it describes the Vite site) until Task 8 rewrites it. The spec wins. Only Task 8 edits it.
+- **Impeccable hook:** its findings after an edit are advice. The spec decides the design. Note any finding you didn't act on in your report.
+- **Machine:** the build runs on a Raspberry Pi 5 (Linux, bash). Browser tests need `PW_CHANNEL=chromium`. Set the base path inline: `BASE_PATH=/portfolio npm run build`.
+- **Values from the spec:**
+  - each page uses at most one Canvas UI page effect: HALCYON Decrypt Reveal, ASCII Mirror ASCII Sweep, DEAD TIRED Peel, Pico none;
+  - without HTML-in-canvas the terms show plainly, ASCII Sweep uses its own lighter version, and Peel does nothing, so the skeleton toggle always sits beside it;
+  - the page effects need WebGL2 and return nothing without it;
+  - the camera mirror is click-to-start, video only, never recorded or sent, with a visible "Camera on" and a Stop button, and it stops when its controls leave the screen.
+- **Reduced motion and no WebGL** (§8.2): no page effect mounts, and the plain content shows. The light show, the mirror and the layers demo only run when the visitor presses play. The demos that need WebGL (light show strip, model viewer, layers) show their still picture with the note "This demo needs WebGL, so here's a still instead."
+- **Copy:** the only new visible strings are the ones this plan quotes. Oscar's edits from Task 7 are final: don't reword his lines afterwards.
+- **Testing:** each task runs `npm test`, `npx tsc --noEmit` and the Playwright specs it names, with `PW_CHANNEL=chromium`, before committing. Task 9 runs everything.
 - **Quality bars (spec §8), verbatim:**
   - "Text is visible within 2 s on a mid-range phone over 4G. Posters paint first."
   - "Initial JS is under 250 KB gzipped, excluding three.js, the stage and the effects, which load after first paint."
@@ -47,9 +67,11 @@
 - [ ] **Step 2: Fix the plan inline** where names, files or tests changed.
 - [ ] **Step 3: Write the minor sweep list.** Add a section "Minor sweep list" at the end of this plan, with every deferred minor from both ledgers that is still open, one line each: the finding, its file, and either "fix in Task 3" or "leave, because …". Drop the ones a later task already covers.
   - Leave a minor only if fixing it would break the spec or cost more than it's worth. "Not important" isn't enough on its own.
-- [ ] **Step 4: Commit:** `docs: refresh the milestone 4 plan and list the open minors`.
+- [ ] **Step 4: Commit.** `git add docs/superpowers/plans/2026-11-29-rebuild-milestone-4-polish-and-finish.md`, then `docs: refresh the milestone 4 plan and list the open minors`.
 
 ### Task 2: Head tags, favicon, CI hardening and small tool fixes
+
+**Interfaces:** Produces `public/favicon.svg`, and `metadata`/`viewport` exports in `app/layout.tsx` that Task 8's docs describe.
 
 **Files:**
 - Create: `public/favicon.svg`
@@ -67,7 +89,7 @@
     - the build job's env sets `NEXT_TELEMETRY_DISABLED`.
   - `static-server.test.js`: a request for `//evil.example/x` redirects to a `Location` that starts with a single `/`.
   - `canvasui.test.js`: `fetchItem` passes an `AbortSignal` to `fetch` (spy on the call's options).
-- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 2: Run them and see them fail.** Run: `npx vitest run tests/unit/workflow.test.js tests/unit/static-server.test.js tests/unit/canvasui.test.js` and `PW_CHANNEL=chromium npx playwright test tests/e2e/site.spec.ts --project=default`. Expected: FAIL on the workflow permissions, the double-slash redirect, the missing `AbortSignal`, and the missing meta tags and icon.
 - [ ] **Step 3: Implement.**
   - **`favicon.svg`:** a 32×32 SVG of the site's signature, four short horizontal lines stacked, each in one project's accent (`#6fd6d2`, `#8dff9e`, `#ff9ad8`, `#c9b27a`) on the site background. No text.
   - **Metadata:** `app/layout.tsx` exports the description, the theme colour (`viewport.themeColor`) and `icons: { icon: withBase('/favicon.svg') }`. `generateMetadata` on project pages sets the hook and the tint. If Next prefixes the icon itself under `basePath`, drop `withBase` so it isn't prefixed twice; the test decides.
@@ -78,17 +100,19 @@
 - [ ] **Step 4: Prefetch re-test.** Turn `prefetch` back on for the project links in a scratch change, build, and run `project-pages.spec.ts` and `site.spec.ts` (bad responses fail them).
   - If there are no 404s on Next 16.4.6 any more, keep prefetch on and commit it with the rest.
   - If there are, revert it, and note in the ledger that prefetch stays off on 16.4.6. Task 8 records it in CLAUDE.md.
-- [ ] **Step 5: Run the tests and see them pass,** plus `BASE_PATH=/portfolio npm run build && npm run check:base`.
-- [ ] **Step 6: Commit:** `feat: head tags and favicon under the base path; deploy permissions on the deploy job; tool fixes`.
+- [ ] **Step 5: Run the tests and see them pass.** Run: `npm test && npx tsc --noEmit && PW_CHANNEL=chromium npx playwright test tests/e2e/site.spec.ts tests/e2e/project-pages.spec.ts --project=default`, then `BASE_PATH=/portfolio npm run build && npm run check:base && BASE_PATH=/portfolio PW_CHANNEL=chromium npx playwright test tests/e2e/site.spec.ts --project=default`, then `npm run build` to restore the local build. Expected: PASS, and `check:base ok`.
+- [ ] **Step 6: Commit.** `git add public/favicon.svg app/layout.tsx "app/projects/[id]/page.tsx" .github/workflows/deploy.yml tools/lib/static-server.mjs tools/lib/canvasui.mjs tools/publish-model.mjs tests/unit/workflow.test.js tests/unit/static-server.test.js tests/unit/canvasui.test.js tests/e2e/site.spec.ts`, plus the project-link files if prefetch stays on. Then run the staged-files guard (Global Constraints) before `git commit`. Message: `feat: head tags and favicon under the base path; deploy permissions on the deploy job; tool fixes`.
 
 ### Task 3: The minor sweep
 
-**Files:** whatever the "Minor sweep list" names.
+**Files:** the files the "Minor sweep list" names, one line per item. Task 1 writes the list with each item's file, so this task's file list is fixed before it starts. Don't touch files outside the list.
 
-- [ ] **Step 1:** For each item marked "fix in Task 3", write a failing test first wherever the minor is behaviour (not wording or indentation), then fix it. Group commits by area (home page, project pages, stage, tools), one commit per area.
-- [ ] **Step 2:** Run `npm test`, `npx tsc --noEmit` and the Playwright specs for each touched area. All pass.
+- [ ] **Step 1:** Work through the list one area at a time: home page (`src/chapters/`, `src/stage/`), project pages (`src/project/`, `src/demos/`), tools (`tools/`), tests only (`tests/`). For each item marked "fix in Task 3":
+  - when the minor is behaviour, write a failing test first, run it and see it fail, then fix it;
+  - when it's wording, indentation or a comment, just fix it.
+- [ ] **Step 2:** After each area, run `npm test && npx tsc --noEmit` and the Playwright specs that cover it (home page: `PW_CHANNEL=chromium npx playwright test tests/e2e/home.spec.ts tests/e2e/index.spec.ts tests/e2e/layout.spec.ts tests/e2e/stage.spec.ts --project=default`; project pages: `PW_CHANNEL=chromium npx playwright test tests/e2e/project-pages.spec.ts tests/e2e/demos.spec.ts tests/e2e/page-effects.spec.ts`). Expected: PASS.
 - [ ] **Step 3:** In the plan's list, mark each item done with its commit, or explain why it was left after all.
-- [ ] **Step 4: Commits:** `fix: <area> minors from milestones 2 and 3`.
+- [ ] **Step 4: Commit each area.** `git add` that area's files by name, and this plan (for the ticked list). Then run the staged-files guard (Global Constraints) before `git commit`. Message: `fix: <area> minors from milestones 2 and 3`.
 
 ### Task 4: The performance bar
 
@@ -110,7 +134,7 @@
   - `npm run probe:fps` runs it after `npm run build`.
 - [ ] **Step 3: Run both.** Fix what fails. The usual levers are the particle counts per tier (spec §4.2 lets the plan tune them), DPR caps, and loading order.
   - The Pi 5 isn't "a typical laptop", so its fps numbers are a floor, not a verdict. Record them in the ledger. The 30 fps phone bar is checked on Oscar's phone in Task 9.
-- [ ] **Step 4: Commit:** `test: the performance bar, with a throttled first paint and an fps probe`.
+- [ ] **Step 4: Commit.** `git add tests/e2e/perf.spec.ts tools/fps-probe.mjs src/stage/fps.js package.json`, plus `tests/e2e/budget.spec.ts` and any tuning files by name. Then run the staged-files guard (Global Constraints) before `git commit`. Message: `test: the performance bar, with a throttled first paint and an fps probe`.
 
 ### Task 5: The accessibility bar
 
@@ -124,10 +148,10 @@
     - `the menu, the demos and the skeleton toggle work by keyboard`: the menu opens with Enter and Space and closes with Escape; every light-show chip, the play button, the model parts, the sweep button, the mirror's start button and the skeleton toggle can be reached with Tab and pressed with Enter or Space.
   - `contrast.spec.ts` adds the project pages: the hero's label, title and headline over the poster at 1440×900 and 375×812, and the Try it controls over their backgrounds.
   - `project-pages.spec.ts`: axe passes in these states too: the menu open on `/`, the skeleton toggle pressed, the mirror's blocked message showing, and the light show paused.
-- [ ] **Step 2: Run them and see them fail** (or pass; then say so).
-- [ ] **Step 3: Implement.** Add one site-wide rule: `:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }`, with `--focus` chosen to reach 3:1 against the tints and posters. Fix the contrast failures by strengthening the scrim behind the failing text only, as milestone 2 did.
-- [ ] **Step 4: Run them and see them pass.**
-- [ ] **Step 5: Commit:** `feat: visible focus everywhere, keyboard demos and contrast on the project pages`.
+- [ ] **Step 2: Run them.** Run: `PW_CHANNEL=chromium npx playwright test tests/e2e/focus.spec.ts tests/e2e/contrast.spec.ts tests/e2e/project-pages.spec.ts --project=default`. Expected: `focus.spec.ts` fails, because nothing sets an explicit focus ring yet. The contrast and axe additions may already pass; if so, say which.
+- [ ] **Step 3: Implement.** Add `--focus: #f5f5f0` to `:root` (near-white reaches 3:1 on every tint, which are all near-black; if the focus test still fails over a light poster area, add a 1 px dark `box-shadow` ring outside the outline rather than changing the colour). Then add one site-wide rule: `:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }`, with `--focus` chosen to reach 3:1 against the tints and posters. Fix the contrast failures by strengthening the scrim behind the failing text only, as milestone 2 did.
+- [ ] **Step 4: Run them and see them pass.** Run the Step 2 command, plus `npm test && npx tsc --noEmit`. Expected: PASS.
+- [ ] **Step 5: Commit.** `git add tests/e2e/focus.spec.ts tests/e2e/contrast.spec.ts tests/e2e/project-pages.spec.ts app/globals.css`, plus any scrim files by name. Then run the staged-files guard (Global Constraints) before `git commit`. Message: `feat: visible focus everywhere, keyboard demos and contrast on the project pages`.
 
 ### Task 6: The design pass at four sizes
 
@@ -137,8 +161,8 @@
 - [ ] **Step 1: Extend `tools/screens.mjs`** to write `screens/m4/<width>x<height>/<page>-<part>.png` for every page: the home shots from milestone 2, and on each project page the hero, each section, Try it (with its demo ready) and Next project. Sizes: 1440×900, 1024×768, 768×1024, 375×812 and 812×375.
 - [ ] **Step 2: Audit.** Use the unslop skill in polish mode, and `impeccable:impeccable` `critique` if it's available, with the spec as the brief. The spec decides the design: keep the chapter label, the mono labels, the 01–04 index, the section order and the picture placement.
 - [ ] **Step 3: Fix within the spec,** re-shoot, and compare. If a fix changes `stageLayout`, `effectOptions` or a rest scene's framing, re-run `npm run posters` and check `npm run check:media`.
-- [ ] **Step 4: Run** `npm test`, `npx tsc --noEmit`, and the layout, home, project-pages and contrast specs.
-- [ ] **Step 5: Commit:** `style: design pass across every page at four sizes`. In the report, list each finding and what changed, and the findings left alone and why.
+- [ ] **Step 4: Run the checks.** Run: `npm test && npx tsc --noEmit && PW_CHANNEL=chromium npx playwright test tests/e2e/layout.spec.ts tests/e2e/home.spec.ts tests/e2e/project-pages.spec.ts tests/e2e/contrast.spec.ts tests/e2e/focus.spec.ts --project=default`. Expected: PASS.
+- [ ] **Step 5: Commit.** `git add tools/screens.mjs` and each changed file by name (and `public/posters/*.webp` if they were re-rendered). Then run the staged-files guard (Global Constraints) before `git commit`. Message: `style: design pass across every page at four sizes`. In the report, list each finding and what changed, and the findings left alone and why.
 
 ### Task 7: Oscar's copy read-through (stops for Oscar)
 
@@ -149,7 +173,7 @@
 - [ ] **Step 1: Write `tools/copy-sheet.mjs`.** It serves `out/`, opens `/` and every project page, and writes `screens/m4/copy-sheet.md`: per page, every visible string in reading order (from `innerText` of `main`, the top bar and the menu), plus every image's alt text and caption, and the `needs-webgl` and camera messages. Lines drafted by Claude for this rebuild (spec §5.2, and the new strings in the milestone 2 and 3 plans) are marked "new".
 - [ ] **Step 2: Hand it to Oscar.** The controller shows Oscar the sheet (the file path, or a page he can read and comment on) and asks him to approve or edit every line. **The build stops here until he answers.**
 - [ ] **Step 3: Apply his edits exactly,** then rebuild and re-run `project-pages.spec.ts`, `home.spec.ts` and `privacy.test.js`.
-- [ ] **Step 4: Commit:** `copy: Oscar's read-through`.
+- [ ] **Step 4: Commit.** `git add tools/copy-sheet.mjs` and each changed file by name. Then run the staged-files guard (Global Constraints) before `git commit`. Message: `copy: Oscar's read-through`.
 
 ### Task 8: README and CLAUDE.md for the new site
 
@@ -162,7 +186,7 @@
   - every script in `package.json` is named in `CLAUDE.md`'s commands table, except the `pre*` and `post*` hooks;
   - neither file mentions `vite`, `src/worlds/`, `dist/`, `video:` or `localhost:5173`;
   - neither file contains a word from `privacy.local.json` (reuse the privacy test's loader).
-- [ ] **Step 2: Run it and see it fail.**
+- [ ] **Step 2: Run it and see it fail.** Run: `npx vitest run tests/unit/docs.test.js`. Expected: FAIL. CLAUDE.md still names `vite`, `video:halcyon` and `localhost:5173`, and doesn't list the new scripts.
 - [ ] **Step 3: Rewrite `CLAUDE.md`,** keeping its tone and length, with these sections:
   - **Rules:** the privacy, identity, no-third-party, voice and Canvas UI rules (§2, §7.2). Pushing: "Run `npm run check:history` before every push. Don't merge into `main` or publish the site without Oscar's go-ahead."
   - **Commands:** a table of every script, including `model:pi` (writes the meshopt and Draco models), `canvasui` and its `--update` and `--verify` flags, `posters`, `probe:fps`, `check:base` and the `BASE_PATH=/portfolio` builds. Note `PW_CHANNEL=chromium` where Edge isn't installed.
@@ -171,8 +195,8 @@
   - **Publishing:** the workflow, `basePath`, Pages Source "GitHub Actions" before the first manual deploy, the live-site check, and the prefetch note from Task 2.
   - **Status:** the rebuild is merged, and what's next is up to Oscar.
 - [ ] **Step 4: Rewrite `README.md`:** what the site is, in Oscar's voice; the four projects in one line each; the stack; running it locally (`npm ci`, `npm run dev`); the tests; the Canvas UI credit and the fact that its source is downloaded at install and isn't in the repo (§7.2); how it was built with Claude Code, spec first and milestone by milestone.
-- [ ] **Step 5: Run the test and see it pass,** plus `npm test`.
-- [ ] **Step 6: Commit:** `docs: README and CLAUDE.md for the Next.js site`.
+- [ ] **Step 5: Run the test and see it pass.** Run: `npm test`. Expected: PASS, including `docs.test.js` and `privacy.test.js`.
+- [ ] **Step 6: Commit.** `git add README.md CLAUDE.md tests/unit/docs.test.js`. Then run the staged-files guard (Global Constraints) before `git commit`. Message: `docs: README and CLAUDE.md for the Next.js site`.
 
 ### Task 9: Final gate, the real-phone check and the merge (stops for Oscar)
 
