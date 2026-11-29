@@ -16,3 +16,10 @@ it('portrait posters are 900×1600', async () => {
     expect([id, width, height]).toEqual([id, 900, 1600]);
   }
 });
+
+it('landscape posters are 1600×1000', async () => {
+  for (const id of ids) {
+    const { width, height } = await sharp(`public/posters/${id}.webp`).metadata();
+    expect([id, width, height]).toEqual([id, 1600, 1000]);
+  }
+});

@@ -30,8 +30,9 @@ const KINDS = new Map<string, EffectKind>([
 // keeps its poster).
 function effectIds(s: HomeState): string {
   if (s.stage !== 'live') return '';
-  return mountedSections(s.scrollY, s.vh, s.sections)
-    .map((i) => s.sections[i]?.id ?? '')
+  // Still mode mounts only the chosen section's effect, wherever the page is scrolled.
+  const wanted = s.still ? [s.still] : mountedSections(s.scrollY, s.vh, s.sections).map((i) => s.sections[i]?.id ?? '');
+  return wanted
     .filter((id) => KINDS.has(id) && s.effects[id] !== 'failed' && (id !== 'opening' || s.wordsUrl !== null))
     .join(' ');
 }
@@ -89,10 +90,15 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
     const html = document.documentElement;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setMotion(!reduced);
+    // ?still=<id> (hero or a project id; anything else is ignored): that section held at rest for the poster tool.
+    const param = new URLSearchParams(window.location.search).get('still');
+    const still = param === 'hero' ? 'opening' : projects.find((p) => p.id === param)?.id ?? null;
+    if (param && still) html.dataset.still = param;
+    homeStore.set({ still });
     const els = Array.from(document.querySelectorAll<HTMLElement>('[data-section]'));
     let raf = 0;
 
-    const lenis = reduced ? null : new Lenis({ autoRaf: true });
+    const lenis = reduced || still ? null : new Lenis({ autoRaf: true });
     setLenis(lenis);
 
     const update = () => {
@@ -100,10 +106,11 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
       const { sections, vh } = homeStore.get();
       const scrollY = window.scrollY;
       if (!sections.length || !Number.isFinite(scrollY) || !Number.isFinite(vh) || vh <= 0) return;
+      const held = still ? sections.findIndex((x) => x.id === still) : -1;
       homeStore.set({
         scrollY,
-        current: currentIndex(scrollY, vh, sections),
-        rest: restIndex(scrollY, vh, sections),
+        current: held >= 0 ? held : currentIndex(scrollY, vh, sections),
+        rest: held >= 0 ? held : restIndex(scrollY, vh, sections),
       });
       html.style.setProperty('--tint', tintAt(scrollY, vh, sections, tints));
     };
@@ -114,6 +121,8 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
         return { id: el.dataset.section ?? '', top: r.top + window.scrollY, height: r.height };
       });
       homeStore.set({ sections, vh: window.innerHeight });
+      const held = still ? sections.find((x) => x.id === still) : undefined;
+      if (held) window.scrollTo({ top: Math.max(0, held.top + held.height / 2 - window.innerHeight / 2), behavior: 'instant' });
       update();
     };
 
@@ -160,6 +169,8 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
       setLenis(null);
       lenis?.destroy();
       delete html.dataset.tint;
+      delete html.dataset.still;
+      homeStore.set({ still: null });
     };
   }, [tints]);
 

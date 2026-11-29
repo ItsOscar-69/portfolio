@@ -122,6 +122,14 @@ function projectBox(set: PointSet, camera: THREE.Camera, width: number, height: 
   return [l, t, r, b].map((n) => Math.round(n)).join(',');
 }
 
+// Still mode (?still=<id>) holds one section at rest wherever the page is scrolled; its index, or -1.
+function heldIndex(s: { still: string | null; sections: { id: string }[] }): number {
+  return s.still ? s.sections.findIndex((x) => x.id === s.still) : -1;
+}
+
+// How many frames the held section must stay ready before the poster tool may take its picture.
+const STILL_FRAMES = 45;
+
 export async function createStage(opts: { canvas: HTMLCanvasElement; store: HomeStore; tier?: Tier }): Promise<StageHandle> {
   const { canvas, store } = opts;
   const html = document.documentElement;
@@ -156,6 +164,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     delete html.dataset.stageTier;
     delete html.dataset.stageShapes;
     delete html.dataset.stageAlpha;
+    delete html.dataset.stillReady;
     delete html.dataset.wordsFont;
     store.set({ stage: 'off', wordsUrl: null });
   };
@@ -308,10 +317,11 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     const first = store.get();
     const needed: number[] = [];
     if (first.sections.length >= 2 && first.vh > 0) {
-      const seg = segmentAt(window.scrollY, first.vh, first.sections);
-      if (seg.from === 0 && seg.t === 0) intro = 0; // at the top: the cloud gathers into the words
+      const held = heldIndex(first);
+      const seg = held >= 0 ? { from: held, to: Math.min(held + 1, first.sections.length - 1), t: 0 } : segmentAt(window.scrollY, first.vh, first.sections);
+      if (held < 0 && seg.from === 0 && seg.t === 0) intro = 0; // at the top: the cloud gathers into the words
       needed.push(...(intro !== null || seg.t === 0 ? [seg.from] : seg.t === 1 ? [seg.to] : [seg.from, seg.to]));
-      plan(currentIndex(window.scrollY, first.vh, first.sections), seg.from, seg.to);
+      plan(held >= 0 ? held : currentIndex(window.scrollY, first.vh, first.sections), seg.from, seg.to);
     }
     await Promise.all(needed.map((i) => shapes.get(i)?.ready));
     if (failed || disposed) return handle;
@@ -322,7 +332,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
       cleanups.push(() => document.querySelectorAll('body > .fps').forEach((el) => el.remove()));
     }
 
-    let time = 0, last = 0, alpha = -1, live = false;
+    let time = 0, last = 0, alpha = -1, live = false, stillFrames = 0;
     let shownAlpha = ''; // <html data-stage-alpha>: the particle alpha to 2 dp, for the tests
     let pairFrom: PointSet | null = null, pairTo: PointSet | null = null;
     let drawn = '';
@@ -336,8 +346,9 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
       const s = store.get();
       if (s.sections.length < 2 || !(s.vh > 0)) return;
       const y = window.scrollY;
-      const seg = segmentAt(y, s.vh, s.sections);
-      plan(currentIndex(y, s.vh, s.sections), seg.from, seg.to);
+      const held = heldIndex(s);
+      const seg = held >= 0 ? { from: held, to: Math.min(held + 1, s.sections.length - 1), t: 0 } : segmentAt(y, s.vh, s.sections);
+      plan(held >= 0 ? held : currentIndex(y, s.vh, s.sections), seg.from, seg.to);
 
       // The intro plays by time while the visitor stays at the top; any scroll hands over to the scroll.
       if (intro !== null) {
@@ -373,7 +384,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
 
       // At rest, the particles fade out once that section's own effect is ready to take over, or has failed and left
       // its poster showing (ruling R14).
-      const rest = restIndex(y, s.vh, s.sections);
+      const rest = held >= 0 ? held : restIndex(y, s.vh, s.sections);
       const restId = rest >= 0 ? s.sections[rest]?.id : undefined;
       const effect = restId === undefined ? undefined : s.effects[restId];
       const gate = effect === 'ready' || effect === 'failed' ? 0 : 1;
@@ -411,6 +422,13 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
       if (!live) {
         live = true;
         store.set({ stage: 'live' });
+      }
+      // Still mode: ready once the held section's rest content is showing (its effect ready, the particles gone, its
+      // scene faded in) and has been drawn for STILL_FRAMES more frames. A section that never gets there never is.
+      if (held >= 0) {
+        const showing = effect === 'ready' && alpha < 0.01 && (!restScenes.ready(held) || (mixes[held] ?? 0) > 0.99);
+        stillFrames = showing ? stillFrames + 1 : 0;
+        if (stillFrames >= STILL_FRAMES) html.dataset.stillReady = 'true';
       }
     };
 

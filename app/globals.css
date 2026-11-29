@@ -40,6 +40,12 @@ html[data-stage='live'] [data-stage-canvas] { opacity: 1; }
 [data-poster] { transition: opacity 400ms ease; }
 html[data-stage='live'] [data-section]:not([data-effect='failed']) [data-poster] { opacity: 0; }
 
+/* ?still=<id>, for the poster tool: just the scene. The text, the scrims, the top bar and the index are hidden (a scrim
+   would be baked into the poster and drawn over it again on the page), and nothing is mid-fade. */
+html[data-still] :is([data-ui], [data-scrim], header, [data-testid='chapter-index']) { visibility: hidden; }
+html[data-still] [data-poster] { opacity: 0 !important; transition: none; }
+html[data-still] [data-rest-effect] { transition: none; }
+
 /* ?fps: the frame-rate readout. */
 .fps {
   position: fixed;

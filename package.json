@@ -14,6 +14,7 @@
     "led:reference": "python tools/led-reference.py public/projects/pico-light-show/boot.py 1543 5030 tests/fixtures/boot-reference.json",
     "check": "node tools/check-content.mts",
     "to-webp": "node tools/to-webp.mjs",
+    "posters": "npm run build && node tools/posters.mjs",
     "check:media": "node tools/check-media.mjs",
     "check:base": "node tools/check-base.mjs",
     "check:history": "node tools/check-history.mjs",

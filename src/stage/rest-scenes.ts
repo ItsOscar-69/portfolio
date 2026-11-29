@@ -5,6 +5,7 @@ import type { EffectStatus, HomeStore } from '../chapters/home-store.ts';
 import { withBase } from '../lib/base.ts';
 import { stripColour } from '../lib/colour.ts';
 import { EFFECTS, POWER_UP } from '../lib/led/effects.js';
+import { FPS } from '../lib/led/maths.js';
 import { sharedPlayer } from '../lib/led/player.js';
 import { damp } from '../lib/motion.js';
 import { ndcToStage } from '../lib/shapes.ts';
@@ -129,6 +130,13 @@ export function createRestScenes(opts: { renderer: THREE.WebGLRenderer; tier: st
     if (el) el.dataset.pico = state;
   };
 
+  // Still mode: the strip shows Twin comets 2.4 s in, and stays there.
+  const holdTwinComets = () => {
+    player.select(1);
+    for (let i = 0; i < 120; i++) player.advance(1.0001 / FPS, 'world'); // one frame per call, so none are dropped
+    player.pause();
+  };
+
   // While the Pico scene draws, the strip's colour and effect label go to the store every STRIP_MS.
   const playStrip = (id: string, time: number) => {
     if (stripId !== id) {
@@ -196,6 +204,7 @@ export function createRestScenes(opts: { renderer: THREE.WebGLRenderer; tier: st
           entry.world = created;
           created.resize(size.width, size.height, size.dpr);
           entry.status = 'ready';
+          if (kind === 'pico' && store.get().still === id) holdTwinComets();
           setStatus(id, 'ready');
         })
         .catch((err: unknown) => fail(entry, err));
