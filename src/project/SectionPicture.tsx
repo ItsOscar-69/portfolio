@@ -32,14 +32,17 @@ export function SectionPicture({ id, picture }: { id: string; picture: SectionPi
     );
   }
   const size = webpSize(readFileSync(publicFile(picture.src)));
-  const small = picture.src.replace(/\.webp$/, '-900.webp');
-  const hasSmall = small !== picture.src && existsSync(publicFile(small));
+  const smallSrc = picture.src.replace(/\.webp$/, '-900.webp');
+  const smallSize = smallSrc !== picture.src && existsSync(publicFile(smallSrc)) ? webpSize(readFileSync(publicFile(smallSrc))) : null;
+  const srcSet = size && smallSize
+    ? `${withBase(`/${smallSrc}`)} ${smallSize.width}w, ${withBase(`/${picture.src}`)} ${size.width}w`
+    : undefined;
   return (
     <figure>
       <img
         src={withBase(`/${picture.src}`)}
-        srcSet={hasSmall ? `${withBase(`/${small}`)} 900w, ${withBase(`/${picture.src}`)} 1800w` : undefined}
-        sizes={hasSmall ? '(min-width: 768px) 50vw, 100vw' : undefined}
+        srcSet={srcSet}
+        sizes={srcSet ? '(min-width: 768px) 50vw, 100vw' : undefined}
         width={size?.width}
         height={size?.height}
         alt={picture.alt}

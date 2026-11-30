@@ -42,6 +42,7 @@ for (const [i, p] of projects.entries()) {
         const small = src.replace(/\.webp$/, '-900.webp');
         if (existsSync(`public/${small.slice(basePath.length + 1)}`)) {
           expect(await img.getAttribute('srcset')).toContain('-900.webp 900w');
+          expect(await img.getAttribute('srcset')).toContain(`${src} ${w}w`);
           expect(await img.getAttribute('sizes')).toBe('(min-width: 768px) 50vw, 100vw');
         }
       }
@@ -96,7 +97,20 @@ test('halcyon-somatics embeds the live page', async ({ page }) => {
   await expect(page.frameLocator('#try-it iframe').locator('#sec-01-title')).toBeAttached();
 });
 
-test('halcyon-somatics lists its links in Try it', async ({ page }) => {
-  await page.goto('projects/halcyon-somatics/');
-  await expect(page.locator('#try-it').getByRole('link', { name: 'Visit the live page' })).toHaveAttribute('href', `${basePath}/halcyon/`);
-});
+for (const p of projects.filter((q) => q.links?.length)) {
+  test(`${p.id} lists its links in Try it, after the demo`, async ({ page }) => {
+    await page.goto(`projects/${p.id}/`);
+    const links = page.locator('#try-it ul li a');
+    await expect(links).toHaveCount(p.links!.length);
+    for (const [i, l] of p.links!.entries()) {
+      await expect(links.nth(i)).toHaveText(l.label);
+      await expect(links.nth(i)).toHaveAttribute('href', l.href.startsWith('/') ? `${basePath}${l.href}` : l.href);
+    }
+    const after = await page.locator('#try-it').evaluate((root) => {
+      const list = root.querySelector('ul')!;
+      const demo = root.querySelector('iframe, img')!;
+      return Boolean(demo.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(after).toBe(true);
+  });
+}
