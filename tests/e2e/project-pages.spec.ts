@@ -4,6 +4,19 @@ import { projects } from '../../src/content/projects.ts';
 import { formatMonth, statusLabel } from '../../src/content/format.ts';
 import { basePath } from '../../site.config.mjs';
 import { violations } from './axe.ts';
+import type { Page } from '@playwright/test';
+
+// Scrolls every demo and page effect on the page near the screen, then waits until none is still waiting or loading
+// (a host that is off, failed or has no WebGL has settled too), so the page is measured with its demos loaded.
+async function loadDemos(page: Page) {
+  const hosts = page.locator('[data-demo], [data-page-effect]');
+  for (const host of await hosts.all()) await host.scrollIntoViewIfNeeded();
+  await page.locator('#try-it').scrollIntoViewIfNeeded();
+  await expect.poll(
+    () => hosts.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.demo ?? (e as HTMLElement).dataset.pageEffect).filter((s) => s === 'waiting' || s === 'loading')),
+    { timeout: 120_000 },
+  ).toEqual([]);
+}
 
 for (const [i, p] of projects.entries()) {
   test.describe(p.id, () => {
@@ -82,6 +95,21 @@ for (const [i, p] of projects.entries()) {
 
     test('axe finds no violations', async ({ page }) => {
       await page.goto(`projects/${p.id}/`);
+      expect(await violations(page)).toEqual([]);
+    });
+
+    test('no horizontal overflow at 375 px with the demos loaded', async ({ page }) => {
+      test.setTimeout(240_000); // the demos and effects mount under SwiftShader
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto(`projects/${p.id}/`);
+      await loadDemos(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    });
+
+    test('axe finds no violations in Try it with the demos loaded', async ({ page }) => {
+      test.setTimeout(240_000);
+      await page.goto(`projects/${p.id}/`);
+      await loadDemos(page);
       expect(await violations(page)).toEqual([]);
     });
   });

@@ -1,6 +1,8 @@
-// Shots of the home page for the design pass (spec §8.4): the built site at ?tier=high, one PNG per view and screen
-// size, in screens/m2/<width>x<height>/<name>.png (gitignored, never committed). Run `npm run build` first, then
-// `node tools/screens.mjs`, or name sizes and shots to re-take only those: `node tools/screens.mjs 375x812 menu about`.
+// Shots for the design pass (spec §8.4): the built site at ?tier=high, one PNG per view and screen size, in
+// screens/<milestone>/<width>x<height>/<name>.png (gitignored, never committed). Milestone 2's are the home page's
+// views in screens/m2/; milestone 3's are every project page, its top and its Try it, in screens/m3/ at 1440x900 and
+// 375x812. Run `npm run build` first, then `node tools/screens.mjs`, or name sizes and shots to re-take only those:
+// `node tools/screens.mjs 375x812 menu about` or `node tools/screens.mjs 1440x900 dead-tired-try-it`.
 // Every shot waits for the page to settle the way the browser tests do, and a wait that times out writes nothing.
 import fs from 'node:fs';
 import { projects } from '../src/content/projects.ts';
@@ -125,9 +127,38 @@ const SHOTS = [
   { name: 'about-end', take: async (page) => atAbout(page, await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)) },
 ];
 
+// A project page has no stage, so none of the home waits apply. A shot goes to the page's top, or to Try it after every
+// demo and page effect has been brought near and has left waiting/loading (off, failed and no-webgl have settled too),
+// its images are in, and 1.5 s have passed (8 s more for a framed live page, which boots itself) for the effects' fades.
+async function onProjectPage(page, base, id, target) {
+  await page.goto(`${base}/projects/${id}/?tier=high`);
+  const hosts = page.locator('[data-demo], [data-page-effect]');
+  const states = () => hosts.evaluateAll((els) => els.map((e) => e.dataset.demo ?? e.dataset.pageEffect));
+  if (target === 'try-it') {
+    for (const host of await hosts.all()) await host.scrollIntoViewIfNeeded();
+    await until(page, `${id}'s demos to load`, () => ![...document.querySelectorAll('[data-demo], [data-page-effect]')].some((e) => ['waiting', 'loading'].includes(e.dataset.demo ?? e.dataset.pageEffect)));
+    await page.evaluate(() => document.getElementById('try-it').scrollIntoView({ behavior: 'instant', block: 'start' }));
+  }
+  await settle(page);
+  await until(page, `${id}'s images`, () => [...document.images].filter((i) => i.getBoundingClientRect().top < innerHeight * 2).every((i) => i.complete));
+  if (target === 'try-it' && (await page.locator('#try-it iframe').count())) await page.waitForTimeout(8000); // HALCYON's own boot sequence
+  await page.waitForTimeout(1500);
+  const left = (await states()).filter((s) => s === 'waiting' || s === 'loading');
+  if (target === 'try-it' && left.length) throw new Error(`${id}: a demo is still ${left[0]}`);
+}
+const PAGE_SIZES = [[1440, 900], [375, 812]];
+const PAGE_SHOTS = projects.flatMap((p) => [
+  { name: `${p.id}-top`, take: (page, base) => onProjectPage(page, base, p.id, 'top') },
+  { name: `${p.id}-try-it`, take: (page, base) => onProjectPage(page, base, p.id, 'try-it') },
+]);
+const GROUPS = [
+  { dir: 'screens/m2', sizes: SIZES, shots: SHOTS, url: '/?tier=high', stage: true },
+  { dir: 'screens/m3', sizes: PAGE_SIZES, shots: PAGE_SHOTS },
+];
+
 const args = process.argv.slice(2);
-const sizes = SIZES.filter(([w, h]) => !args.some((a) => /^\d+x\d+$/.test(a)) || args.includes(`${w}x${h}`));
-const shots = SHOTS.filter((s) => !args.some((a) => !/^\d+x\d+$/.test(a)) || args.includes(s.name));
+const wantSize = (w, h) => !args.some((a) => /^\d+x\d+$/.test(a)) || args.includes(`${w}x${h}`);
+const wantShot = (s) => !args.some((a) => !/^\d+x\d+$/.test(a)) || args.includes(s.name);
 if (!fs.existsSync('out/index.html')) {
   console.error('out/ has no build. Run npm run build first.');
   process.exit(1);
@@ -137,28 +168,34 @@ const server = await serveDir('out');
 const browser = await launch();
 const failures = [];
 try {
-  for (const [width, height] of sizes) {
-    const size = `${width}x${height}`;
-    const dir = `screens/m2/${size}`;
-    fs.mkdirSync(dir, { recursive: true });
-    const phone = PHONES.has(size);
-    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: phone, hasTouch: phone });
-    try {
-      await page.goto(`${server.url}/?tier=high`);
-      await until(page, 'the stage to go live', () => document.documentElement.dataset.stage === 'live');
-      for (const shot of shots) {
-        const started = Date.now();
-        await shot.take(page);
-        await page.screenshot({ path: `${dir}/${shot.name}.png`, timeout: WAIT_MS });
-        await shot.after?.(page);
-        console.log(`wrote ${dir}/${shot.name}.png (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  for (const group of GROUPS) {
+    const shots = group.shots.filter(wantShot);
+    for (const [width, height] of group.sizes.filter(([w, h]) => wantSize(w, h))) {
+      if (!shots.length) break;
+      const size = `${width}x${height}`;
+      const dir = `${group.dir}/${size}`;
+      fs.mkdirSync(dir, { recursive: true });
+      const phone = PHONES.has(size);
+      const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: phone, hasTouch: phone });
+      try {
+        if (group.stage) {
+          await page.goto(`${server.url}${group.url}`);
+          await until(page, 'the stage to go live', () => document.documentElement.dataset.stage === 'live');
+        }
+        for (const shot of shots) {
+          const started = Date.now();
+          await shot.take(page, server.url);
+          await page.screenshot({ path: `${dir}/${shot.name}.png`, timeout: WAIT_MS });
+          await shot.after?.(page);
+          console.log(`wrote ${dir}/${shot.name}.png (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+        }
+      } catch (err) {
+        // The rest of this size is skipped: the page may be left mid-way. The other sizes still run.
+        failures.push(`${size}: ${err.message}`);
+        console.error(`${size} stopped: ${err.message}`);
+      } finally {
+        await page.close();
       }
-    } catch (err) {
-      // The rest of this size is skipped: the page may be left mid-way. The other sizes still run.
-      failures.push(`${size}: ${err.message}`);
-      console.error(`${size} stopped: ${err.message}`);
-    } finally {
-      await page.close();
     }
   }
 } finally {
