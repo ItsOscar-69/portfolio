@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from 'react';
 import { homeStore } from './home-store.ts';
-import type { StageHandle } from '../stage/stage.ts';
 
 const TIERS = ['high', 'mid', 'low'] as const;
 type Tier = (typeof TIERS)[number];
@@ -21,8 +20,9 @@ export function StageHost() {
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    let cancelled = false;
-    let handle: StageHandle | null = null;
+    // Aborted on unmount, which disposes of the stage at once, even one still loading its first shape.
+    const unmount = new AbortController();
+    const { signal } = unmount;
     let idle = 0;
     let timer = 0;
 
@@ -30,13 +30,9 @@ export function StageHost() {
       idle = 0;
       timer = 0;
       import('../stage/stage.ts')
-        .then(({ createStage }) => (cancelled ? null : createStage({ canvas, store: homeStore, tier: tierParam() })))
-        .then((h) => {
-          if (h && cancelled) h.dispose();
-          else handle = h;
-        })
+        .then(({ createStage }) => (signal.aborted ? null : createStage({ canvas, store: homeStore, signal, tier: tierParam() })))
         .catch((err: unknown) => {
-          if (cancelled) return;
+          if (signal.aborted) return;
           console.error('[stage] The particle stage failed to load, so the posters show instead.', err);
           homeStore.set({ stage: 'failed' });
         });
@@ -49,11 +45,10 @@ export function StageHost() {
     else window.addEventListener('load', schedule, { once: true });
 
     return () => {
-      cancelled = true;
+      unmount.abort();
       window.removeEventListener('load', schedule);
       if (idle) window.cancelIdleCallback(idle);
       if (timer) window.clearTimeout(timer);
-      handle?.dispose();
     };
   }, []);
 

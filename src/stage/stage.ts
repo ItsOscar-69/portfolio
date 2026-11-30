@@ -134,8 +134,9 @@ function heldIndex(s: { still: string | null; sections: { id: string }[] }): num
 // How many frames the held section must stay ready before the poster tool may take its picture.
 const STILL_FRAMES = 45;
 
-export async function createStage(opts: { canvas: HTMLCanvasElement; store: HomeStore; tier?: Tier }): Promise<StageHandle> {
-  const { canvas, store } = opts;
+// Aborting `signal` (StageHost unmounting) disposes of the stage there and then, even while it's still loading.
+export async function createStage(opts: { canvas: HTMLCanvasElement; store: HomeStore; signal: AbortSignal; tier?: Tier }): Promise<StageHandle> {
+  const { canvas, store, signal } = opts;
   const html = document.documentElement;
   const sectionEls = new Map(Array.from(document.querySelectorAll<HTMLElement>('[data-section]'), (el) => [el.dataset.section ?? '', el]));
   const cleanups: (() => void)[] = [];
@@ -174,6 +175,15 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     store.set({ stage: 'off', wordsUrl: null });
   };
   const handle: StageHandle = { dispose };
+
+  // Disposing on abort, not once the loads in flight settle, means a stage can't write to the store or <html> after the
+  // next visit's stage has started: everything that settles later checks `disposed`.
+  if (signal.aborted) {
+    disposed = true;
+    return handle;
+  }
+  signal.addEventListener('abort', dispose, { once: true });
+  cleanups.push(() => signal.removeEventListener('abort', dispose));
 
   const onHide = () => { leaving = true; };
   const onShow = () => { leaving = false; }; // back from the back-forward cache
@@ -290,6 +300,7 @@ export async function createStage(opts: { canvas: HTMLCanvasElement; store: Home
     };
     const words = () => (wordsPromise ??= wordsCanvas(mulberry32(42), ACCENTS).then((c) => {
       wordsEl = c;
+      if (disposed) return c; // left while the font loaded
       html.dataset.wordsFont = c.dataset.font ?? '';
       if (intro === null) publishWords(); // otherwise once the intro has played, so the effect doesn't cover it
       return c;

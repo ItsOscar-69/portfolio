@@ -166,13 +166,20 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('keydown', onKey);
-      unsubscribe();
+      unsubscribe(); // first, so nothing below is mirrored back onto <html>
       setLenis(null);
       lenis?.destroy();
+      // The next visit starts clean: a failed effect is tried again, and a menu removed while open (Back, or Forward)
+      // doesn't leave the keys ignored. The stage and the effects reset their own entries as they're torn down, only ever
+      // to off or null, so it doesn't matter which order React runs these cleanups in.
+      homeStore.set({ still: null, effects: {}, menuOpen: false, strip: { colour: null, effect: null }, rest: -1 });
+      // A project page inherits nothing of the home page.
       delete html.dataset.tint;
       delete html.dataset.current;
       delete html.dataset.still;
-      homeStore.set({ still: null });
+      delete html.dataset.stage;
+      delete html.dataset.rest;
+      html.style.removeProperty('--tint');
     };
   }, [tints]);
 
