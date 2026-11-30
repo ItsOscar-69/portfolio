@@ -123,3 +123,18 @@ html[data-still] [data-rest-effect] { transition: none; }
   .lightshow { max-width: none; }
   .lightshow__strip--intro { margin-right: 0; margin-bottom: 0; }
 }
+
+/* The ASCII Mirror's ASCII Sweep (src/demos/SweepPanels.tsx), and its 3D model viewer (src/demos/model-viewer.js), as
+   wide as the other demos and no taller than most of the screen. The viewer's rules are ported from the Vite site's
+   chapter.css, with its colours mapped to this site's (--faint to --hairline, --paper to --text, --ink-2 kept as
+   #111111) and the 4 px corners of the other frames here. */
+.sweep, .media--model { width: 100%; max-width: min(56rem, calc(80svh * 4 / 3)); }
+.model__stage { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--hairline); border-radius: 0.25rem; background: #111111; }
+.model__stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.4s ease; }
+.media--model.is-ready .model__stage > img { opacity: 0; }
+.model__canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; }
+.model__canvas:active { cursor: grabbing; }
+.model__parts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.model__parts button { padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 999px; background: transparent; color: var(--text); font: 500 12px/1 var(--font-mono); cursor: pointer; }
+.model__parts button:hover, .model__parts button.is-hot { border-color: #39ff88; color: #39ff88; }
+.model__parts button[aria-pressed='true'] { background: #39ff88; border-color: #39ff88; color: #020604; }

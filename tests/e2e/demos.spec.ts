@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { projects } from '../../src/content/projects.ts';
 import { EFFECTS } from '../../src/lib/led/effects.js';
+import { PARTS } from '../../src/lib/pi-parts.js';
 
 // The project pages' own demos. Under Playwright the GPU is SwiftShader, which pickTier maps to 'low', and the world
 // runner draws on the CPU, so a test that waits for a demo to go live gets more time.
@@ -474,6 +475,150 @@ test.describe('the DEAD TIRED layers', () => {
       message: "the demo's WebGL context is let go once its load settles",
       timeout: 60_000,
     }).toBe(true);
+    await page.waitForTimeout(3000); // room for a late error
+    await expect(page.locator('#opening h1')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
+// The ASCII Mirror's 3D model viewer (src/demos/ModelViewer.tsx around src/demos/model-viewer.js).
+const ASCII = 'projects/ascii-mirror/';
+const modelViewer = (page: Page) => page.getByTestId('model-viewer');
+const modelFigure = (page: Page) => modelViewer(page).locator('figure[data-model]');
+const modelCanvas = (page: Page) => modelFigure(page).locator('canvas');
+const modelParts = (page: Page) => modelFigure(page).getByRole('list', { name: 'Parts of the build' }).getByRole('button');
+const modelPart = (page: Page, label: string) => modelParts(page).filter({ hasText: label });
+const modelPoster = (page: Page) => modelFigure(page).getByRole('img', { name: 'A 3D model of the Pi 5 build: the case, the Pi, the AI HAT+, the printed mount and the camera' });
+const toModel = (page: Page) => modelFigure(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+const GLB = '**/projects/ascii-mirror/pi-assembly.glb';
+
+test.describe('the ASCII Mirror model viewer', () => {
+  test('the model viewer turns and highlights parts', async ({ page }) => {
+    test.setTimeout(SWIFTSHADER_MS);
+    const errors = watchErrors(page);
+    await page.goto(ASCII);
+    await expect(modelFigure(page)).toHaveAttribute('data-model', /\/projects\/ascii-mirror\/pi-assembly\.glb$/);
+    await toModel(page);
+    await expect(modelFigure(page)).toHaveClass(/is-ready/, { timeout: 120_000 });
+    await expect(modelCanvas(page)).toHaveCSS('touch-action', 'pan-y pinch-zoom'); // milestone 2 ruling R12
+    await expect(modelParts(page)).toHaveCount(7);
+    await expect(modelParts(page)).toHaveText(PARTS.map((p) => p.label));
+
+    // A 200 px drag across the canvas turns the model: the picture changes by clearly more than it does sitting still.
+    // The canvas is transparent around the model, so the shots wait for the poster under it to finish fading out.
+    await toModel(page);
+    await expect(modelPoster(page)).toHaveCSS('opacity', '0');
+    const idle = await modelCanvas(page).screenshot();
+    await page.waitForTimeout(1000);
+    const idleAgain = await modelCanvas(page).screenshot();
+    const box = (await modelCanvas(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2 - 100, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(1500); // the damping eases out
+    const turned = await modelCanvas(page).screenshot();
+    const still = await meanDifference(idle, idleAgain);
+    const moved = await meanDifference(idle, turned);
+    expect(moved, `dragged ${moved.toFixed(2)}, sitting still ${still.toFixed(2)}`).toBeGreaterThan(Math.max(4 * still, still + 2));
+
+    await modelPart(page, 'Camera Module 3').click();
+    await expect(modelFigure(page)).toHaveAttribute('data-highlight', 'camera');
+    await expect(modelPart(page, 'Camera Module 3')).toHaveAttribute('aria-pressed', 'true');
+    expect(errors).toEqual([]);
+
+    // Leaving by "All projects" lets the viewer's WebGL context go.
+    await modelCanvas(page).evaluate((c) => { (window as unknown as { __modelGl: WebGL2RenderingContext }).__modelGl = (c as HTMLCanvasElement).getContext('webgl2')!; });
+    await page.getByRole('link', { name: 'All projects' }).click();
+    await expect(page.locator('#opening')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __modelGl: WebGL2RenderingContext }).__modelGl.isContextLost()), {
+      message: "the viewer's WebGL context was released on leaving",
+      timeout: 10_000,
+    }).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  // Ruling M3-R1: the model viewer is one of the demos that shows the needs-WebGL note (spec §8.2).
+  test('without WebGL the poster and the parts list stay', async ({ page }) => {
+    await blockWebGL(page);
+    const errors = watchErrors(page);
+    const models: string[] = [];
+    page.on('request', (r) => { if (r.url().endsWith('/pi-assembly.glb')) models.push(r.url()); });
+    await page.goto(ASCII);
+    await toModel(page);
+    await expect(modelViewer(page).getByTestId('needs-webgl')).toBeVisible();
+    await expect(modelViewer(page).getByTestId('needs-webgl')).toHaveText("This demo needs WebGL, so here's a still instead.");
+    await expect(modelPoster(page)).toBeVisible();
+    await expect(modelPoster(page)).toHaveCSS('opacity', '1');
+    await expect(modelParts(page)).toHaveCount(7);
+    await modelPart(page, 'Raspberry Pi 5').click();
+    await expect(modelFigure(page)).toHaveAttribute('data-highlight', 'pi5');
+    await page.waitForTimeout(1000); // room for a late load or error
+    await expect(modelCanvas(page)).toHaveCount(0);
+    expect(models, 'the model is not downloaded without WebGL').toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test.describe('a missing model', () => {
+    test.use({ strictNetwork: false }); // the 404 is the point
+
+    // Review Focus 4.
+    test('a missing model leaves the poster', async ({ page }) => {
+      test.setTimeout(SWIFTSHADER_MS);
+      const uncaught: string[] = [];
+      page.on('pageerror', (e) => uncaught.push(e.message));
+      const errors = watchErrors(page);
+      await page.route(GLB, (route) => route.fulfill({ status: 404, body: '' }));
+      const warned = page.waitForEvent('console', { predicate: (m) => m.text().includes('[model viewer] the model failed to load'), timeout: 120_000 });
+      await page.goto(ASCII);
+      await toModel(page);
+      await warned;
+      await expect(modelFigure(page)).not.toHaveClass(/is-ready/);
+      await expect(modelPoster(page)).toBeVisible();
+      await expect(modelPoster(page)).toHaveCSS('opacity', '1');
+      await expect(modelCanvas(page)).toHaveCount(0);
+      await expect(modelParts(page)).toHaveCount(7);
+      await modelPart(page, 'AI HAT+').click();
+      await expect(modelFigure(page)).toHaveAttribute('data-highlight', 'ai-hat');
+      expect(uncaught, 'uncaught errors').toEqual([]);
+      // The browser logs the 404 itself; nothing else may log an error.
+      expect(errors.filter((e) => !e.includes('404'))).toEqual([]);
+    });
+  });
+
+  // Carry note: the viewer's load can outlive the page. Leaving by "All projects" while the model is held, then letting
+  // it through, must log nothing and let the viewer's WebGL context go.
+  test('leaving while the model loads leaves nothing running', async ({ page }) => {
+    test.setTimeout(SWIFTSHADER_MS);
+    const errors = watchErrors(page);
+    await page.addInitScript(() => {
+      const w = window as unknown as { __modelContexts: WebGL2RenderingContext[] };
+      w.__modelContexts = [];
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        const ctx = get.call(this, type as '2d', ...(rest as []));
+        if (type === 'webgl2' && ctx && this.classList.contains('model__canvas')) w.__modelContexts.push(ctx as unknown as WebGL2RenderingContext);
+        return ctx;
+      } as typeof get;
+    });
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let held = 0;
+    await page.route(GLB, async (route) => {
+      held += 1;
+      await gate;
+      await route.continue().catch(() => {});
+    });
+    await page.goto(ASCII);
+    await toModel(page);
+    await expect.poll(() => held, { message: 'the model is held', timeout: 120_000 }).toBeGreaterThanOrEqual(1);
+    await page.getByRole('link', { name: 'All projects' }).click();
+    await expect(page.locator('#opening h1')).toBeVisible();
+    release();
+    await expect.poll(() => page.evaluate(() => {
+      const made = (window as unknown as { __modelContexts: WebGL2RenderingContext[] }).__modelContexts;
+      return made.length > 0 && made.every((c) => c.isContextLost());
+    }), { message: "the viewer's WebGL context is let go", timeout: 60_000 }).toBe(true);
     await page.waitForTimeout(3000); // room for a late error
     await expect(page.locator('#opening h1')).toBeVisible();
     expect(errors).toEqual([]);

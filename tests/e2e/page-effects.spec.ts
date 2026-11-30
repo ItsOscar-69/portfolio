@@ -90,6 +90,28 @@ async function watchFades(page: Page) {
 }
 const BOTH_FADED = { 'design-view': ['opacity 400 ms'], 'skeleton-view': ['opacity 400 ms'] };
 
+// ASCII Sweep between the drawing and the photo on the ASCII Mirror page (src/demos/SweepPanels.tsx).
+const ASCII = 'projects/ascii-mirror/';
+const sweepHost = (page: Page) => page.getByTestId('sweep-host');
+const sweepButton = (page: Page, name: string) => sweepHost(page).getByRole('button', { name, exact: true });
+const DRAWING = {
+  src: /\/projects\/ascii-mirror\/sweep-drawing\.webp$/,
+  alt: 'The Pi 5 build drawn in coloured ASCII characters',
+  caption: 'The build as ASCII, the way the home page draws it',
+};
+const PHOTO = {
+  src: /\/projects\/ascii-mirror\/pi-side\.webp$/,
+  alt: 'The Pi 5 build from the side, with the camera in its printed mount and its ribbon cable looping over the top',
+  caption: 'The real build, from the side',
+};
+// Scrolls so the host's top is `share` of the way down the viewport: 0.85 puts it within a screen (so it loads) but
+// well under 60% in view (so it doesn't sweep by itself), with its button, at the top of the host, on screen.
+const sweepTopAt = (page: Page, share: number) =>
+  sweepHost(page).evaluate((el, s) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight * s), share);
+const centreSweep = (page: Page) => sweepHost(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+// Canvas UI marks the panel it has swapped out inert (the panel's canvas with HTML-in-canvas, its div without).
+const swappedOut = (page: Page, alt: string) => sweepHost(page).locator(`img[alt="${alt}"]`).evaluate((img) => img.closest('[inert]') !== null);
+
 test('the HALCYON terms are real text', async ({ page }) => {
   await page.goto(HALCYON);
   await expect(terms(page).getByRole('heading', { level: 3 })).toHaveText('Terms of installation');
@@ -244,8 +266,126 @@ test('Peel mounts on the design', async ({ page }, testInfo) => {
   }).toBe(true);
 });
 
+test('ASCII Sweep swaps the drawing and the photo', async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors = watchErrors(page);
+  await page.goto(ASCII);
+  await expect(sweepHost(page)).toBeAttached();
+  await sweepTopAt(page, 0.85);
+  await expect(sweepHost(page)).toHaveAttribute('data-page-effect', 'ready', { timeout: 120_000 });
+  await expect(sweepHost(page)).toHaveAttribute('data-index', '0');
+  // With HTML-in-canvas both pictures are drawn through Canvas UI's source canvases; without it they stay plain HTML
+  // under its output canvas. The host holds Canvas UI's canvases either way.
+  const native = await drawsThroughCanvas(page);
+  if (testInfo.project.name === 'html-in-canvas') expect(native, 'HTML-in-canvas is on in this project').toBe(true);
+  if (testInfo.project.name === 'no-html-in-canvas') expect(native, 'HTML-in-canvas is off in this project').toBe(false);
+  await expect(sweepHost(page).locator('canvas img')).toHaveCount(native ? 2 : 0);
+  await expect(sweepHost(page).locator('canvas')).toHaveCount(3);
+  // M3-R17: AsciiSweep's panels are absolutely placed in both modes, so its box collapses to 0 px unless it is given a
+  // height, while the pictures keep theirs. The box is 4:3, from the drawing, and the host and Canvas UI's output canvas
+  // are as tall as the drawing's panel.
+  const geometry = await sweepHost(page).evaluate((el, alt) => {
+    const box = el.querySelector('figure > div')!.getBoundingClientRect();
+    const canvases = el.querySelector('figure > div')!.querySelectorAll(':scope > canvas');
+    return {
+      host: el.getBoundingClientRect().height,
+      box: { width: box.width, height: box.height },
+      drawing: el.querySelector(`img[alt="${alt}"]`)!.getBoundingClientRect().height,
+      output: canvases[canvases.length - 1].getBoundingClientRect().height,
+    };
+  }, DRAWING.alt);
+  expect(geometry.drawing, "the drawing's height").toBeGreaterThan(0);
+  expect(geometry.host, 'the host height').toBeGreaterThanOrEqual(geometry.drawing - 1);
+  expect(geometry.output, "the output canvas's height").toBeGreaterThanOrEqual(geometry.drawing - 1);
+  expect(Math.abs(geometry.box.width - (geometry.box.height * 4) / 3), `a 4:3 box, not ${geometry.box.width}×${geometry.box.height}`).toBeLessThanOrEqual(1);
+  await expect(sweepHost(page).locator('figcaption')).toHaveText(DRAWING.caption);
+  expect(await violations(page)).toEqual([]);
+
+  // The button names what it does, and the sweep reaches Canvas UI: the picture it swaps out goes inert.
+  await sweepButton(page, 'Show the photo').click();
+  await expect(sweepHost(page)).toHaveAttribute('data-index', '1');
+  await expect(sweepButton(page, 'Show the drawing')).toBeVisible();
+  await expect(sweepHost(page).locator('figcaption')).toHaveText(PHOTO.caption);
+  await expect.poll(() => swappedOut(page, DRAWING.alt), { message: 'the drawing is swapped out' }).toBe(true);
+  expect(await swappedOut(page, PHOTO.alt), 'the photo shows').toBe(false);
+  await sweepButton(page, 'Show the drawing').click();
+  await expect(sweepHost(page)).toHaveAttribute('data-index', '0');
+  await expect(sweepButton(page, 'Show the photo')).toBeVisible();
+  await expect.poll(() => swappedOut(page, PHOTO.alt), { message: 'the photo is swapped out' }).toBe(true);
+  // Once the button has been used, coming fully into view doesn't sweep it by itself.
+  await centreSweep(page);
+  await page.waitForTimeout(3000);
+  await expect(sweepHost(page)).toHaveAttribute('data-index', '0');
+  expect(errors).toEqual([]);
+
+  // Leaving by "All projects" lets the effect's WebGL2 context go.
+  await sweepHost(page).evaluate((el) => {
+    const contexts = [...el.querySelectorAll('canvas')].map((c) => c.getContext('webgl2')).filter((c) => c !== null);
+    (window as unknown as { __effectContexts: WebGL2RenderingContext[] }).__effectContexts = contexts;
+  });
+  expect(await page.evaluate(() => (window as unknown as { __effectContexts: unknown[] }).__effectContexts.length)).toBeGreaterThan(0);
+  await page.getByRole('link', { name: 'All projects' }).click();
+  await expect(page.locator('#opening')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __effectContexts: WebGL2RenderingContext[] }).__effectContexts.every((c) => c.isContextLost())), {
+    message: "the effect's WebGL2 context was released on leaving",
+    timeout: 10_000,
+  }).toBe(true);
+});
+
+test('ASCII Sweep shows the photo by itself once, 1.5 s after it is 60% in view', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = watchErrors(page);
+  await page.goto(ASCII);
+  await expect(sweepHost(page)).toBeAttached();
+  await sweepTopAt(page, 0.85);
+  await expect(sweepHost(page)).toHaveAttribute('data-page-effect', 'ready', { timeout: 120_000 });
+  await page.waitForTimeout(2500);
+  await expect(sweepHost(page), 'not by itself while under 60% in view').toHaveAttribute('data-index', '0');
+
+  await centreSweep(page);
+  const inView = Date.now();
+  await expect(sweepHost(page)).toHaveAttribute('data-index', '1', { timeout: 15_000 });
+  expect(Date.now() - inView, 'about 1.5 s after it came into view').toBeGreaterThanOrEqual(1400);
+  await expect(sweepButton(page, 'Show the drawing')).toBeVisible();
+  await expect.poll(() => swappedOut(page, DRAWING.alt), { message: 'the drawing is swapped out' }).toBe(true);
+
+  // Only once: back to the drawing by the button, out of view and in again, and it stays.
+  await sweepButton(page, 'Show the drawing').click();
+  await expect(sweepHost(page)).toHaveAttribute('data-index', '0');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(500);
+  await centreSweep(page);
+  await page.waitForTimeout(3000);
+  await expect(sweepHost(page)).toHaveAttribute('data-index', '0');
+  expect(errors).toEqual([]);
+});
+
 test.describe('reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  test('reduced motion shows both pictures plainly', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto(ASCII);
+    await expect(sweepHost(page)).toBeAttached();
+    await centreSweep(page);
+    await expect(sweepHost(page)).toHaveAttribute('data-page-effect', 'off');
+    const figures = sweepHost(page).locator('figure');
+    await expect(figures).toHaveCount(2);
+    for (const [i, picture] of [DRAWING, PHOTO].entries()) {
+      const img = figures.nth(i).locator('img');
+      await expect(img).toHaveAttribute('src', picture.src);
+      await expect(img).toHaveAttribute('alt', picture.alt);
+      await expect(img).toBeVisible();
+      await expect(figures.nth(i).locator('figcaption')).toHaveText(picture.caption);
+    }
+    // Side by side on a wide screen.
+    const [first, second] = await figures.evaluateAll((els) => els.map((e) => ({ x: e.getBoundingClientRect().x, y: e.getBoundingClientRect().y })));
+    expect(Math.abs(second.y - first.y), 'the two figures share a row').toBeLessThanOrEqual(1);
+    expect(second.x).toBeGreaterThan(first.x);
+    await expect(sweepHost(page).getByRole('button')).toHaveCount(0);
+    await expect(sweepHost(page).locator('canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
 
   test('reduced motion leaves the terms plain', async ({ page }) => {
     const errors = watchErrors(page);

@@ -1,12 +1,15 @@
 import type { Project } from '../content/types.ts';
 import { LayersDemo } from '../demos/LayersDemo.tsx';
 import { LightShow } from '../demos/LightShow.tsx';
+import { ModelViewer } from '../demos/ModelViewer.tsx';
 import { PeelDesign } from '../demos/PeelDesign.tsx';
+import { SweepPanels } from '../demos/SweepPanels.tsx';
 import { withBase } from '../lib/base.ts';
 import { Poster } from '../site/Poster.tsx';
 import { CodePanel } from './CodePanel.tsx';
 import { HalcyonTerms } from './HalcyonTerms.tsx';
 import { LayerStack } from './LayerStack.tsx';
+import { pictureAttrs } from './SectionPicture.tsx';
 import { Section } from './Section.tsx';
 
 export function TryIt({ project }: { project: Project }) {
@@ -25,6 +28,19 @@ export function TryIt({ project }: { project: Project }) {
         <LightShow>
           <CodePanel id="pico-light-show" file="boot.py" caption="The boot.py the strip is running, line by line" />
         </LightShow>
+      ) : project.demo === 'ascii-mirror' ? (
+        <div className="space-y-12">
+          {/* The drawing is the centred still of the build (ruling M3-R4), not the home page's poster. */}
+          <SweepPanels
+            drawing={{ ...pictureAttrs('projects/ascii-mirror/sweep-drawing.webp'), alt: 'The Pi 5 build drawn in coloured ASCII characters', caption: 'The build as ASCII, the way the home page draws it' }}
+            photo={{ ...pictureAttrs('projects/ascii-mirror/pi-side.webp'), alt: 'The Pi 5 build from the side, with the camera in its printed mount and its ribbon cable looping over the top', caption: 'The real build, from the side' }}
+          />
+          <ModelViewer
+            model="/projects/ascii-mirror/pi-assembly.glb"
+            poster={{ ...pictureAttrs('projects/ascii-mirror/model-poster.webp'), alt: 'A 3D model of the Pi 5 build: the case, the Pi, the AI HAT+, the printed mount and the camera' }}
+            caption="Drag to turn it. Pick a part to light it up."
+          />
+        </div>
       ) : project.demo === 'layers' ? (
         <div className="space-y-12">
           <LayersDemo />

@@ -17,6 +17,24 @@ function publicFile(src: string): string {
   return path.join(process.cwd(), 'public', src);
 }
 
+/** An <img>'s source and size attributes, with every URL through withBase. */
+export interface PictureAttrs { src: string; srcSet?: string; sizes?: string; width?: number; height?: number }
+
+/**
+ * The <img> attributes for a WebP in public/ (`src` relative to public/, no leading slash), read at build time: its
+ * URL, its real size, and a srcset with its -900 copy when there is one. Shared with the demos in Try it, which are
+ * client components and can't read the files themselves.
+ */
+export function pictureAttrs(src: string): PictureAttrs {
+  const size = webpSize(readFileSync(publicFile(src)));
+  const smallSrc = src.replace(/\.webp$/, '-900.webp');
+  const smallSize = smallSrc !== src && existsSync(publicFile(smallSrc)) ? webpSize(readFileSync(publicFile(smallSrc))) : null;
+  const srcSet = size && smallSize
+    ? `${withBase(`/${smallSrc}`)} ${smallSize.width}w, ${withBase(`/${src}`)} ${size.width}w`
+    : undefined;
+  return { src: withBase(`/${src}`), srcSet, sizes: srcSet ? '(min-width: 768px) 50vw, 100vw' : undefined, width: size?.width, height: size?.height };
+}
+
 export function SectionPicture({ id, picture }: { id: string; picture: SectionPictureData | Picture }) {
   if (isCode(picture)) {
     return (
@@ -31,20 +49,15 @@ export function SectionPicture({ id, picture }: { id: string; picture: SectionPi
       </figure>
     );
   }
-  const size = webpSize(readFileSync(publicFile(picture.src)));
-  const smallSrc = picture.src.replace(/\.webp$/, '-900.webp');
-  const smallSize = smallSrc !== picture.src && existsSync(publicFile(smallSrc)) ? webpSize(readFileSync(publicFile(smallSrc))) : null;
-  const srcSet = size && smallSize
-    ? `${withBase(`/${smallSrc}`)} ${smallSize.width}w, ${withBase(`/${picture.src}`)} ${size.width}w`
-    : undefined;
+  const img = pictureAttrs(picture.src);
   return (
     <figure>
       <img
-        src={withBase(`/${picture.src}`)}
-        srcSet={srcSet}
-        sizes={srcSet ? '(min-width: 768px) 50vw, 100vw' : undefined}
-        width={size?.width}
-        height={size?.height}
+        src={img.src}
+        srcSet={img.srcSet}
+        sizes={img.sizes}
+        width={img.width}
+        height={img.height}
         alt={picture.alt}
         loading="lazy"
         className="h-auto w-full rounded border border-[var(--hairline)]"

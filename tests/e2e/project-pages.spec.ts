@@ -29,7 +29,15 @@ for (const [i, p] of projects.entries()) {
     });
 
     test('section pictures carry their size and a small copy', async ({ page }) => {
+      test.setTimeout(240_000); // a page effect may mount, under SwiftShader
       await page.goto(`projects/${p.id}/`);
+      // A page effect swaps its plain content for its own as it loads (ASCII Sweep moves its two pictures into Canvas
+      // UI's panels), and a picture found before the swap is gone after it. So each effect is brought near and settles
+      // first. The hosts themselves are never swapped.
+      for (const host of await page.locator('[data-page-effect]').all()) {
+        await host.scrollIntoViewIfNeeded();
+        await expect(host).not.toHaveAttribute('data-page-effect', /^(waiting|loading)$/, { timeout: 120_000 });
+      }
       const imgs = await page.locator('section figure img').all();
       for (const img of imgs) {
         await img.scrollIntoViewIfNeeded();

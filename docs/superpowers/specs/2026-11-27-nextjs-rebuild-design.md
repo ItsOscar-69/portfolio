@@ -287,6 +287,8 @@ All of this comes from approved copy and from what Oscar said on 27 Nov 2026. Os
 | Pico | None | The live strip and code are the moment. |
 | DEAD TIRED | Canvas UI **Peel** on the finished design, revealing the `06 SKELETON` layer underneath | Without HTML-in-canvas, Peel does nothing. So a "Show the skeleton" toggle button (our own, `aria-pressed`) always sits beside it: it crossfades the design to the skeleton layer in every browser and works by keyboard and touch. |
 
+Changed in milestone 3 (rulings M3-R4 and M3-R8 in `docs/superpowers/plans/2026-11-29-rebuild-milestone-3-project-pages.md`): the ASCII Sweep's drawing isn't the chapter poster but `public/projects/ascii-mirror/sweep-drawing.webp`, a 4:3 still of the same ASCII Object, rendered in still mode and cropped around the build, so the build sits in the middle of the sweep's box.
+
 ### 6.3 Browser support (checked 27 Nov 2026)
 
 - Canvas UI's page effects (Decrypt Reveal, ASCII Sweep, Peel) use the experimental HTML-in-canvas API (`drawElementImage`, `requestPaint`, `layoutsubtree`). Their docs say "Chrome 157 and later, with a simpler fallback".
