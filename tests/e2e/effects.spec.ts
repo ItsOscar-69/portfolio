@@ -173,6 +173,9 @@ test('the HALCYON effect draws a whole body', async ({ page }) => {
 // one screen tall, so the effect is still fitted to the same box as the particles.
 for (const [name, size] of [['1440×900', { width: 1440, height: 900 }], ['375×812', { width: 375, height: 812 }], ['812×375', { width: 812, height: 375 }]] as const) {
   test(`the effect lands where the particles did (${name})`, async ({ page }) => {
+    // SwiftShader draws the three effects on the CPU, and at 1440×900 that takes about 100 s on a Pi 5 limited to two
+    // cores, past the default 90 s.
+    test.setTimeout(180_000);
     await page.setViewportSize(size);
     await live(page);
     for (const id of EFFECTS) {
