@@ -100,6 +100,35 @@ test.describe('the webcam mirror', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Camera on and Stop show while the video is still starting, and Stop ends it', async ({ page }) => {
+    await stubCamera(page);
+    await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => new Promise<void>(() => {}); });
+    await page.goto(PAGE);
+    await toMirror(page);
+    await start(page).click();
+    await expect(page.getByText('Camera on', { exact: true })).toBeVisible();
+    await expect(stop(page)).toBeVisible();
+    await stop(page).click();
+    await expect.poll(async () => { const p = await probe(page); return p.made > 0 && p.stopped === p.made; }).toBe(true);
+    await expect(page.getByText('Camera on', { exact: true })).toBeHidden();
+    await expect(start(page)).toBeVisible();
+    await expect(start(page)).toBeEnabled();
+  });
+
+  test('a video that cannot play turns the camera off and says why', async ({ page }) => {
+    await stubCamera(page);
+    await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.reject(Object.assign(new Error('stub'), { name: 'NotAllowedError' })); });
+    await page.goto(PAGE);
+    await toMirror(page);
+    await start(page).click();
+    await expect(status(page)).toHaveText(BLOCKED);
+    await expect(page.getByText('Camera on', { exact: true })).toBeHidden();
+    const p = await probe(page);
+    expect(p.made).toBeGreaterThan(0);
+    expect(p.stopped).toBe(p.made);
+    await expect(start(page)).toBeEnabled();
+  });
+
   test('a blocked camera says so', async ({ page }) => {
     await stubCamera(page, 'NotAllowedError');
     await page.goto(PAGE);

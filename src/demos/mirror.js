@@ -98,6 +98,7 @@ export function createMirror({ root, canvas }) {
     sample.width = 0; // let go of the last low-resolution frame
     sample.height = 0;
     clearCanvas();
+    startButton.disabled = false; // every stop path leaves a usable Start
     show(false);
     if (stopHadFocus) startButton.focus({ preventScroll: true }); // never leave focus on a hidden button
   }
@@ -126,14 +127,22 @@ export function createMirror({ root, canvas }) {
         status.textContent = 'The camera was turned off.';
       }));
       video.srcObject = stream;
-      await video.play().catch(() => {});
-      // The canvas draws in JetBrains Mono, so wait for it. A failed load doesn't stop the mirror.
-      fontReady ||= (doc.fonts ? doc.fonts.load(FONT).catch(() => {}) : Promise.resolve());
-      await fontReady;
-      if (!wanted) return; // stopped while the video or the font was loading
+      // The camera is live from here, so "Camera on" and Stop show now, before the video or the font can make us wait.
       show(true);
       if (hadFocus) stopButton.focus();
       status.textContent = 'Camera on. The picture stays in your browser: nothing is sent or saved.';
+      try {
+        await video.play();
+      } catch (err) {
+        if (!wanted) return; // stopped while the video was starting
+        stop(); // the picture can't play: turn the camera off and say why
+        status.textContent = cameraProblem(err);
+        return;
+      }
+      // The canvas draws in JetBrains Mono, so wait for it. A failed load doesn't stop the mirror.
+      fontReady ||= (doc.fonts ? doc.fonts.load(FONT).catch(() => {}) : Promise.resolve());
+      await fontReady;
+      if (!wanted) return; // stopped while the font was loading
       raf = win.requestAnimationFrame(draw);
     } catch (err) {
       if (!disposed) {
