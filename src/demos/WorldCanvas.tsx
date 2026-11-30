@@ -2,43 +2,43 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { withBase } from '../lib/base.ts';
-import { usePageLeaving } from './page-effect.tsx';
+import { hasWebGL2, usePageLeaving } from './page-effect.tsx';
 import type { RunHandle, WorldInput, WorldName } from './world-runner.ts';
 
 // A project page's 3D demo in a 4:3 box: the still sits underneath, and the world's canvas fades in over it once it
 // draws. data-demo on the box says where it is:
-// - `waiting` until the box comes within a screen of the viewport, then `loading` while three.js and the world load
-//   (src/demos/world-runner.ts), and `ready` once it has drawn;
-// - `no-webgl` without WebGL2: the still stays, with a note saying why;
+// - `waiting` until `start` is true and the box comes within a screen of the viewport, then `loading` while three.js
+//   and the world load (src/demos/world-runner.ts), and `ready` once it has drawn;
+// - `no-webgl` without WebGL2: the still stays, with a note saying why (known on mount, whatever `start` is);
 // - `failed` when the world can't start or stops: one console.error, and the still shows again.
-// A load cut off by leaving isn't a failure (ruling M3-R10): an unmount aborts this component's own signal, and a
-// reload or full navigation sets usePageLeaving. Either way nothing is logged and no status is set.
+// `start` only ever goes from false to true: a canvas gets one WebGL context, so the world runs at most once per mount.
+// Under reduced motion a demo passes false until the visitor first plays it, and its still shows until then (rulings
+// M3-R18, R18a).
+// A load cut off by leaving isn't a failure (ruling M3-R10): an unmount aborts this run's own signal, and a reload or
+// full navigation sets usePageLeaving. Either way nothing is logged and no status is set.
 // The world always gets layout 'centred', so its subject sits in the middle of the box, as in the still (ruling M3-R4).
+// The [data-demo] box itself is the bare 4:3 picture, with the frame (border, corners) on the element around it, so a
+// screenshot of it is a clean still (Task 5 makes DEAD TIRED's that way).
 
 export type DemoStatus = 'waiting' | 'loading' | 'ready' | 'failed' | 'no-webgl';
 
-// A throwaway context to ask, let go at once.
-function hasWebGL2(): boolean {
-  const gl = document.createElement('canvas').getContext('webgl2');
-  gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  return gl !== null;
-}
-
 /** `still.src` is root-relative, with a leading slash ('/projects/…'); withBase adds the base path. */
-export function WorldCanvas({ world, options, still, input, className = '' }: {
+export function WorldCanvas({ world, options, still, input, start = true, className = '' }: {
   world: WorldName;
   options?: Record<string, unknown>;
   still: { src: string; alt: string };
   input?: Partial<WorldInput>;
+  start?: boolean;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const handle = useRef<RunHandle | null>(null);
+  const webgl = useRef<boolean | null>(null); // the probe's answer, asked once per mount
   const [status, setStatus] = useState<DemoStatus>('waiting');
   const leaving = usePageLeaving();
 
-  // Read when the world starts, and kept up to date after, without restarting it: a canvas gets one context.
+  // Read when the world starts, and kept up to date after, without restarting it.
   const startOptions = useRef(options);
   const latestInput = useRef(input);
   useEffect(() => {
@@ -52,20 +52,28 @@ export function WorldCanvas({ world, options, still, input, className = '' }: {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    if (!hasWebGL2()) {
+    webgl.current ??= hasWebGL2();
+    if (!webgl.current) {
       setStatus('no-webgl');
       return;
     }
+    if (!start) return; // waiting, with the still showing
     const unmount = new AbortController();
     const { signal } = unmount;
+    let running: RunHandle | null = null; // this run's world, the only one it ever disposes
+    const letGo = () => {
+      running?.dispose();
+      if (handle.current === running) handle.current = null;
+      running = null;
+    };
     const failed = (err: unknown) => {
-      handle.current?.dispose();
-      handle.current = null;
-      if (signal.aborted || leaving.current) return;
+      if (signal.aborted) return; // this run's cleanup has let go of everything it made
+      letGo();
+      if (leaving.current) return;
       console.error(`[demo] The ${world} demo stopped, so its still shows instead.`, err);
       setStatus('failed');
     };
-    const start = () => {
+    const begin = () => {
       const target = canvas.current;
       if (!target) return;
       setStatus('loading');
@@ -74,13 +82,14 @@ export function WorldCanvas({ world, options, still, input, className = '' }: {
           if (signal.aborted) throw new DOMException('aborted', 'AbortError');
           return runWorld({ canvas: target, world, options: { ...startOptions.current, layout: 'centred' }, signal, onError: failed });
         })
-        .then((running) => {
+        .then((made) => {
           if (signal.aborted) {
-            running.dispose();
+            made.dispose();
             return;
           }
-          handle.current = running;
-          if (latestInput.current) running.setInput(latestInput.current);
+          running = made;
+          handle.current = made;
+          if (latestInput.current) made.setInput(latestInput.current);
           setStatus('ready');
         })
         .catch(failed);
@@ -88,22 +97,23 @@ export function WorldCanvas({ world, options, still, input, className = '' }: {
     const near = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       near.disconnect();
-      start();
+      begin();
     }, { rootMargin: '100% 0px' });
     near.observe(el);
     return () => {
       unmount.abort();
       near.disconnect();
-      handle.current?.dispose();
-      handle.current = null;
+      letGo();
     };
-  }, [world, leaving]);
+  }, [world, leaving, start]);
 
   return (
     <div className={`world-demo ${className}`}>
-      <div ref={box} data-demo={status} className="relative aspect-[4/3] overflow-hidden rounded border border-[var(--hairline)] bg-black">
-        <img src={withBase(still.src)} alt={still.alt} width={1200} height={900} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-        {status !== 'no-webgl' && <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 block h-full w-full" />}
+      <div className="overflow-hidden rounded border border-[var(--hairline)] bg-black">
+        <div ref={box} data-demo={status} className="relative aspect-[4/3] overflow-hidden">
+          <img src={withBase(still.src)} alt={still.alt} width={1200} height={900} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+          {status !== 'no-webgl' && <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 block h-full w-full" />}
+        </div>
       </div>
       {status === 'no-webgl' && <p data-testid="needs-webgl" className="mt-3 text-sm text-[var(--muted)]">This demo needs WebGL, so here&apos;s a still instead.</p>}
     </div>

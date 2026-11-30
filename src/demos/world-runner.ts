@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gpuName } from '../lib/gpu-name.ts';
 import { bloomFor, pickTier, TIER_SETTINGS } from '../lib/tier.js';
 import { tierParam } from '../lib/tier-param.ts';
 import type { Tier } from '../lib/tier-param.ts';
@@ -31,16 +32,6 @@ const WORLDS: Record<WorldName, () => Promise<{ default: unknown }>> = {
   pico: () => import('../stage/rest/pico.js'),
   layers: () => import('../stage/rest/layers.js'),
 };
-
-// The GPU's name, for pickTier. (The stage has its own; importing it would load the whole stage here.)
-function gpuName(gl: WebGL2RenderingContext): string {
-  try {
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  } catch {
-    return '';
-  }
-}
 
 const aborted = () => new DOMException('aborted', 'AbortError');
 

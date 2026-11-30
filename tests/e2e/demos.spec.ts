@@ -44,6 +44,28 @@ async function settle(page: Page) {
 
 const SWIFTSHADER_MS = 180_000;
 
+const blockWebGL = (page: Page) => page.addInitScript(() => {
+  const original = HTMLCanvasElement.prototype.getContext;
+  const blocked = new Set(['webgl', 'webgl2', 'experimental-webgl']);
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+    return blocked.has(type) ? null : original.call(this, type as '2d', ...(rest as []));
+  } as typeof original;
+});
+
+// Counts getContext calls on the demo's own canvas ([data-demo] > canvas), not the throwaway WebGL2 probe.
+async function countDemoContexts(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __demoContexts: number };
+    w.__demoContexts = 0;
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      if (this.parentElement?.hasAttribute('data-demo')) w.__demoContexts += 1;
+      return get.call(this, type as '2d', ...(rest as []));
+    } as typeof get;
+  });
+  return () => page.evaluate(() => (window as unknown as { __demoContexts: number }).__demoContexts);
+}
+
 test.describe('the Pico light show', () => {
   test('the light show plays and its chips switch effects', async ({ page }) => {
     test.setTimeout(SWIFTSHADER_MS);
@@ -52,6 +74,14 @@ test.describe('the Pico light show', () => {
     await toTryIt(page);
     await expect(demo(page)).toHaveAttribute('data-demo', 'ready', { timeout: 120_000 });
     await expect(dotColours(page)).resolves.toHaveLength(20);
+    // The [data-demo] box is the bare 4:3 picture: the frame's border and corners are on the element around it.
+    const box = await demo(page).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const css = getComputedStyle(el);
+      return { width: r.width, height: r.height, border: css.borderTopWidth, radius: css.borderTopLeftRadius };
+    });
+    expect(Math.abs(box.width - (box.height * 4) / 3), `a 4:3 box, not ${box.width}×${box.height}`).toBeLessThanOrEqual(1);
+    expect([box.border, box.radius]).toEqual(['0px', '0px']);
 
     await chip(page, 'Fire').click();
     await expect(chip(page, 'Fire')).toHaveAttribute('aria-pressed', 'true');
@@ -93,14 +123,46 @@ test.describe('the Pico light show', () => {
     await expect.poll(() => dotColours(page), { message: 'the dots move once it plays' }).not.toEqual(waiting);
   });
 
+  // Rulings M3-R18, R18a: the still stays, and the demo makes no WebGL context, until the show first plays.
+  test('under reduced motion the demo keeps its still until play', async ({ page }) => {
+    test.setTimeout(SWIFTSHADER_MS);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const contexts = await countDemoContexts(page);
+    const errors = watchErrors(page);
+    await page.goto(PICO);
+    await toTryIt(page);
+    await expect(playButton(page)).toHaveText('Play');
+    await page.waitForTimeout(2000); // long enough for the demo to have loaded had it started
+    await expect(demo(page)).toHaveAttribute('data-demo', 'waiting');
+    await expect(demo(page).locator('img')).toBeVisible();
+    expect(await contexts(), 'contexts made on the demo canvas before play').toBe(0);
+    const waiting = await dotColours(page);
+
+    await playButton(page).click();
+    await expect(demo(page)).toHaveAttribute('data-demo', 'ready', { timeout: 120_000 });
+    expect(await contexts()).toBeGreaterThan(0);
+    await expect.poll(() => dotColours(page), { message: 'the dots move once it plays' }).not.toEqual(waiting);
+    expect(errors).toEqual([]);
+  });
+
+  test('under reduced motion a chip starts the demo too', async ({ page }) => {
+    test.setTimeout(SWIFTSHADER_MS);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const contexts = await countDemoContexts(page);
+    await page.goto(PICO);
+    await toTryIt(page);
+    await expect(playButton(page)).toHaveText('Play');
+    await page.waitForTimeout(2000);
+    await expect(demo(page)).toHaveAttribute('data-demo', 'waiting');
+    expect(await contexts()).toBe(0);
+
+    await chip(page, 'Plasma').click();
+    await expect(playButton(page)).toHaveText('Pause');
+    await expect(demo(page)).toHaveAttribute('data-demo', 'ready', { timeout: 120_000 });
+  });
+
   test("without WebGL there's a still and the controls still work", async ({ page }) => {
-    await page.addInitScript(() => {
-      const original = HTMLCanvasElement.prototype.getContext;
-      const blocked = new Set(['webgl', 'webgl2', 'experimental-webgl']);
-      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
-        return blocked.has(type) ? null : original.call(this, type as '2d', ...(rest as []));
-      } as typeof original;
-    });
+    await blockWebGL(page);
     const errors = watchErrors(page);
     await page.goto(PICO);
     await toTryIt(page);
@@ -114,6 +176,16 @@ test.describe('the Pico light show', () => {
     await expect(chip(page, 'Starfield')).toHaveAttribute('aria-pressed', 'true');
     await expect(panel(page).locator('.lightshow__name')).toHaveText('starfield');
     expect(errors).toEqual([]);
+  });
+
+  test('under reduced motion without WebGL the note shows before any play', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await blockWebGL(page);
+    await page.goto(PICO);
+    await toTryIt(page);
+    await expect(playButton(page)).toHaveText('Play');
+    await expect(demo(page)).toHaveAttribute('data-demo', 'no-webgl');
+    await expect(page.getByTestId('needs-webgl')).toBeVisible();
   });
 
   // Ruling M3-R6: the player is one page-wide object, and the home page's strip plays it too.

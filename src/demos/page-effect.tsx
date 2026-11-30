@@ -37,12 +37,17 @@ export function usePageLeaving(): RefObject<boolean> {
   return leaving;
 }
 
-// Reduced motion, or no WebGL2, means no page effect. The throwaway context is let go at once.
-function effectsAllowed(): boolean {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+/** Whether this browser can make a WebGL2 context, asked on a throwaway canvas whose context is let go at once. */
+export function hasWebGL2(): boolean {
   const gl = document.createElement('canvas').getContext('webgl2');
   gl?.getExtension('WEBGL_lose_context')?.loseContext();
   return gl !== null;
+}
+
+// Reduced motion, or no WebGL2, means no page effect.
+function effectsAllowed(): boolean {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  return hasWebGL2();
 }
 
 // Every canvas seen in each host's box. Canvas UI never loses its own WebGL2 context, and Chrome allows 16, so a visitor

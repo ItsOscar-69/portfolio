@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { projects } from '../content/projects.ts';
 import type { HomeStore } from '../chapters/home-store.ts';
 import { withBase } from '../lib/base.ts';
+import { gpuName } from '../lib/gpu-name.ts';
 import { approach } from '../lib/handoff.ts';
 import { currentIndex, restIndex, segmentAt } from '../lib/home-scroll.ts';
 import { lifecyclePlan } from '../lib/lifecycle.js';
@@ -34,15 +35,6 @@ interface Shape { id: string; name: string; live: boolean; build: Build | null; 
 const INTRO_MS = 1600; // the cloud gathering into the words, at the top of the page only
 const REFIT_MS = 150; // shapes are refitted this long after the aspect ratio stops changing
 const ACCENTS = projects.map((p) => p.colour.accent);
-
-function gpuName(gl: WebGL2RenderingContext): string {
-  try {
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  } catch {
-    return '';
-  }
-}
 
 async function fetchText(url: string): Promise<string> {
   const res = await fetch(url);
