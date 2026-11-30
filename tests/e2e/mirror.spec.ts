@@ -129,6 +129,57 @@ test.describe('the webcam mirror', () => {
     await expect(start(page)).toBeEnabled();
   });
 
+  test('a camera request that was stopped is not picked up by a later Start', async ({ page }) => {
+    await page.addInitScript(() => {
+      const cam = { calls: [] as unknown[], made: 0, stopped: 0 };
+      const pending: Array<() => void> = [];
+      const w = window as unknown as { __cam: typeof cam; __resolve: (i: number) => void };
+      w.__cam = cam;
+      w.__resolve = (i) => pending[i]();
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia(constraints: unknown) {
+            cam.calls.push(constraints);
+            return new Promise((resolve) => {
+              pending.push(() => {
+                const c = document.createElement('canvas');
+                c.width = 160;
+                c.height = 120;
+                const g = c.getContext('2d')!;
+                setInterval(() => { g.fillStyle = '#fff'; g.fillRect(Math.random() * 100, 20, 40, 80); }, 30);
+                const stream = c.captureStream(30);
+                stream.getTracks().forEach((track) => {
+                  cam.made += 1;
+                  const real = track.stop.bind(track);
+                  track.stop = () => { cam.stopped += 1; real(); };
+                });
+                resolve(stream);
+              });
+            });
+          },
+        },
+      });
+    });
+    await page.goto(PAGE);
+    await toMirror(page);
+    await start(page).click(); // request 1, the permission prompt is open
+    await expect.poll(async () => (await probe(page)).calls.length).toBe(1);
+    await page.evaluate(() => window.scrollTo(0, 0)); // a stop path while it is pending
+    await expect(status(page)).toHaveText('The camera stopped when you scrolled away.');
+    await toMirror(page);
+    await expect(start(page)).toBeEnabled();
+    await start(page).click(); // request 2
+    await expect.poll(async () => (await probe(page)).calls.length).toBe(2);
+    await page.evaluate(() => (window as unknown as { __resolve: (i: number) => void }).__resolve(0));
+    await page.evaluate(() => (window as unknown as { __resolve: (i: number) => void }).__resolve(1));
+    await expect(page.getByText('Camera on', { exact: true })).toBeVisible();
+    await expect.poll(async () => { const p = await probe(page); return p.made === 2 && p.made - p.stopped; }).toBe(1); // only request 2's stream is live
+    await stop(page).click();
+    await expect.poll(async () => { const p = await probe(page); return p.stopped === p.made; }).toBe(true);
+    await expect(start(page)).toBeEnabled();
+  });
+
   test('a blocked camera says so', async ({ page }) => {
     await stubCamera(page, 'NotAllowedError');
     await page.goto(PAGE);

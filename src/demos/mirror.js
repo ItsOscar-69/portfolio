@@ -31,6 +31,7 @@ export function createMirror({ root, canvas }) {
 
   let stream = null;
   let wanted = false;
+  let session = 0; // each start() takes the next number and stop() moves it on, so a request stopped meanwhile is never picked up
   let disposed = false;
   let raf = 0;
   let lastDraw = 0;
@@ -89,6 +90,7 @@ export function createMirror({ root, canvas }) {
   function stop() {
     const stopHadFocus = doc.activeElement === stopButton;
     wanted = false;
+    session += 1;
     if (stream) stream.getTracks().forEach((track) => track.stop());
     stream = null;
     video.srcObject = null;
@@ -113,10 +115,11 @@ export function createMirror({ root, canvas }) {
       return;
     }
     wanted = true;
+    const id = ++session;
     startButton.disabled = true;
     try {
       const got = await devices.getUserMedia(CAMERA_CONSTRAINTS);
-      if (!wanted) { // stopped or disposed while the browser was still asking
+      if (!wanted || id !== session) { // stopped (or stopped and started again) or disposed while the browser was still asking
         got.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -134,7 +137,7 @@ export function createMirror({ root, canvas }) {
       try {
         await video.play();
       } catch (err) {
-        if (!wanted) return; // stopped while the video was starting
+        if (id !== session) return; // stopped while the video was starting, and maybe started again
         stop(); // the picture can't play: turn the camera off and say why
         status.textContent = cameraProblem(err);
         return;
@@ -142,15 +145,15 @@ export function createMirror({ root, canvas }) {
       // The canvas draws in JetBrains Mono, so wait for it. A failed load doesn't stop the mirror.
       fontReady ||= (doc.fonts ? doc.fonts.load(FONT).catch(() => {}) : Promise.resolve());
       await fontReady;
-      if (!wanted) return; // stopped while the font was loading
+      if (id !== session) return; // stopped while the font was loading
       raf = win.requestAnimationFrame(draw);
     } catch (err) {
-      if (!disposed) {
+      if (!disposed && id === session) {
         stop();
         status.textContent = cameraProblem(err);
       }
     } finally {
-      startButton.disabled = false;
+      if (id === session) startButton.disabled = false;
     }
   }
 
