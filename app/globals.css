@@ -128,7 +128,7 @@ html[data-still] [data-rest-effect] { transition: none; }
    wide as the other demos and no taller than most of the screen. The viewer's rules are ported from the Vite site's
    chapter.css, with its colours mapped to this site's (--faint to --hairline, --paper to --text, --ink-2 kept as
    #111111) and the 4 px corners of the other frames here. */
-.sweep, .media--model { width: 100%; max-width: min(56rem, calc(80svh * 4 / 3)); }
+.sweep, .media--model, .mirror-demo { width: 100%; max-width: min(56rem, calc(80svh * 4 / 3)); }
 .model__stage { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--hairline); border-radius: 0.25rem; background: #111111; }
 .model__stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.4s ease; }
 .media--model.is-ready .model__stage > img { opacity: 0; }
@@ -138,3 +138,18 @@ html[data-still] [data-rest-effect] { transition: none; }
 .model__parts button { padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 999px; background: transparent; color: var(--text); font: 500 12px/1 var(--font-mono); cursor: pointer; }
 .model__parts button:hover, .model__parts button.is-hot { border-color: #39ff88; color: #39ff88; }
 .model__parts button[aria-pressed='true'] { background: #39ff88; border-color: #39ff88; color: #020604; }
+
+/* The ASCII Mirror's webcam (src/demos/Mirror.tsx, src/demos/mirror.js), ported from the Vite site's chapter.css with
+   its colours mapped to this site's (--faint to --hairline, --paper to --text). The canvas is its own 4:3 box, the
+   camera's 640x480 shape, so the page keeps its height before, during and after the camera runs. */
+.mirror { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.mirror [hidden] { display: none !important; }
+.mirror button { padding: 8px 16px; border: 1px solid var(--hairline); border-radius: 999px; background: rgba(2, 6, 4, 0.6); color: var(--text); font: 500 12px/1 var(--font-mono); letter-spacing: 0.04em; cursor: pointer; }
+.mirror button:hover { border-color: var(--text); }
+.mirror__start { border-color: #39ff88 !important; color: #39ff88 !important; }
+.mirror__on { display: inline-flex; align-items: center; gap: 8px; color: #ff8080; font: 500 12px/1 var(--font-mono); letter-spacing: 0.02em; padding: 8px 12px; border-radius: 999px; background: rgba(2, 6, 4, 0.75); }
+.mirror__on::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b; }
+.mirror__status { flex-basis: 100%; margin: 0; max-width: 52ch; color: var(--muted); font-size: 14px; }
+.mirror__status:not(:empty) { padding: 8px 12px; border-radius: 4px; background: rgba(2, 6, 4, 0.75); }
+.mirror__status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mirror__canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--hairline); border-radius: 0.25rem; background: #020604; }

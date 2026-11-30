@@ -1,0 +1,139 @@
+import { test, expect } from './fixtures.ts';
+import type { Page } from '@playwright/test';
+
+// The ASCII Mirror page's webcam mirror. The camera is replaced by a stub: getUserMedia records its constraints and
+// returns the captureStream of a moving test canvas, and every track's stop() is counted.
+const PAGE = 'projects/ascii-mirror/';
+const start = (page: Page) => page.getByRole('button', { name: 'Try the mirror' });
+const stop = (page: Page) => page.getByRole('button', { name: 'Stop the camera' });
+const on = (page: Page) => page.locator('.mirror__on');
+const status = (page: Page) => page.locator('.mirror [role="status"]');
+const BLOCKED = 'Camera access was blocked. You can allow the camera for this site in your browser and try again.';
+
+type Probe = { calls: unknown[]; made: number; stopped: number };
+const probe = (page: Page) => page.evaluate(() => (window as unknown as { __cam: Probe }).__cam);
+
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  return errors;
+}
+
+async function stubCamera(page: Page, reject?: string) {
+  await page.addInitScript((rejectName) => {
+    const cam = { calls: [] as unknown[], made: 0, stopped: 0 };
+    (window as unknown as { __cam: typeof cam }).__cam = cam;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        async getUserMedia(constraints: unknown) {
+          cam.calls.push(constraints);
+          if (rejectName) throw Object.assign(new Error('stub'), { name: rejectName });
+          const c = document.createElement('canvas');
+          c.width = 160;
+          c.height = 120;
+          const g = c.getContext('2d')!;
+          let t = 0;
+          setInterval(() => {
+            t += 1;
+            g.fillStyle = '#000';
+            g.fillRect(0, 0, 160, 120);
+            g.fillStyle = '#fff';
+            g.fillRect((t * 7) % 120, 20, 40, 80);
+          }, 30);
+          const stream = c.captureStream(30);
+          stream.getTracks().forEach((track) => {
+            cam.made += 1;
+            const real = track.stop.bind(track);
+            track.stop = () => { cam.stopped += 1; real(); };
+          });
+          return stream;
+        },
+      },
+    });
+  }, reject ?? null);
+}
+
+async function toMirror(page: Page) {
+  await page.getByRole('heading', { name: 'Try the mirror' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+}
+
+test.describe('the webcam mirror', () => {
+  test('the camera is asked for only after a click, for video only', async ({ page }) => {
+    const errors = watchErrors(page);
+    await stubCamera(page);
+    await page.goto(PAGE);
+    await expect(start(page)).toBeVisible();
+    await toMirror(page);
+    await page.waitForTimeout(500);
+    expect((await probe(page)).calls).toHaveLength(0);
+    await start(page).click();
+    await expect(on(page)).toBeVisible();
+    const { calls } = await probe(page);
+    expect(calls).toHaveLength(1);
+    expect((calls[0] as { audio: boolean }).audio).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('the mirror draws the camera as ASCII and stops', async ({ page }) => {
+    const errors = watchErrors(page);
+    await stubCamera(page);
+    await page.goto(PAGE);
+    await toMirror(page);
+    await start(page).click();
+    await expect(on(page)).toHaveText('Camera on');
+    await expect(stop(page)).toBeVisible();
+    await expect(stop(page)).toHaveText('Stop');
+    await expect(status(page)).toHaveText('Camera on. The picture stays in your browser: nothing is sent or saved.');
+    const drawn = () => page.locator('.mirror__canvas').evaluate((c: HTMLCanvasElement) => {
+      const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 0 && (data[i] > 10 || data[i + 1] > 20)) return true;
+      return false;
+    });
+    await expect.poll(drawn, { timeout: 3000 }).toBe(true);
+    await stop(page).click();
+    await expect(on(page)).toBeHidden();
+    const p = await probe(page);
+    expect(p.made).toBeGreaterThan(0);
+    expect(p.stopped).toBe(p.made);
+    expect(errors).toEqual([]);
+  });
+
+  test('a blocked camera says so', async ({ page }) => {
+    await stubCamera(page, 'NotAllowedError');
+    await page.goto(PAGE);
+    await toMirror(page);
+    await start(page).click();
+    await expect(status(page)).toHaveText(BLOCKED);
+    await expect(on(page)).toBeHidden();
+    await expect(start(page)).toBeEnabled();
+  });
+
+  test('the mirror stops when its controls leave the screen', async ({ page }) => {
+    await stubCamera(page);
+    await page.goto(PAGE);
+    await toMirror(page);
+    await start(page).click();
+    await expect(on(page)).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(async () => { const p = await probe(page); return p.made > 0 && p.stopped === p.made; }).toBe(true);
+    await expect(on(page)).toBeHidden();
+    await expect(status(page)).toHaveText('The camera stopped when you scrolled away.');
+  });
+
+  test('leaving the page stops the camera', async ({ page }) => {
+    const errors = watchErrors(page);
+    await stubCamera(page);
+    await page.goto(PAGE);
+    await toMirror(page);
+    await start(page).click();
+    await expect(on(page)).toBeVisible();
+    await page.getByRole('link', { name: 'All projects' }).click();
+    await expect(page.locator('#ascii-mirror')).toBeAttached();
+    const p = await probe(page);
+    expect(p.made).toBeGreaterThan(0);
+    expect(p.stopped).toBe(p.made);
+    expect(errors).toEqual([]);
+  });
+});

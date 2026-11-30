@@ -1,6 +1,7 @@
 import type { Project } from '../content/types.ts';
 import { LayersDemo } from '../demos/LayersDemo.tsx';
 import { LightShow } from '../demos/LightShow.tsx';
+import { Mirror } from '../demos/Mirror.tsx';
 import { ModelViewer } from '../demos/ModelViewer.tsx';
 import { PeelDesign } from '../demos/PeelDesign.tsx';
 import { SweepPanels } from '../demos/SweepPanels.tsx';
@@ -40,6 +41,11 @@ export function TryIt({ project }: { project: Project }) {
             poster={{ ...pictureAttrs('projects/ascii-mirror/model-poster.webp'), alt: 'A 3D model of the Pi 5 build: the case, the Pi, the AI HAT+, the printed mount and the camera' }}
             caption="Drag to turn it. Pick a part to light it up."
           />
+          <div className="mirror-demo">
+            <h3 className="text-xl font-medium">Try the mirror</h3>
+            <p className="mt-2 text-[var(--muted)]">It runs in your browser. Nothing is recorded or sent anywhere.</p>
+            <Mirror />
+          </div>
         </div>
       ) : project.demo === 'layers' ? (
         <div className="space-y-12">

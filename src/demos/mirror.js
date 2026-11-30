@@ -1,50 +1,27 @@
-import { mirror, cameraProblem, CAMERA_CONSTRAINTS } from '../lib/camera.js';
-import { asciiRows } from '../lib/ascii.js';
+import { CAMERA_CONSTRAINTS, cameraProblem } from '../lib/camera.js';
+import { asciiRows, INK, PAPER } from '../lib/ascii.js';
 
-const TEXT_PX = 12; // the text fallback's character size; JetBrains Mono's characters are 0.6 em wide
+const TEXT_PX = 12; // the character size in CSS px; JetBrains Mono's characters are 0.6 em wide
+const FRAME_MS = 66; // about 15 frames a second is plenty for text
+const FONT = '400 12px "JetBrains Mono"';
 
-// "Try the mirror" (spec §4.3): an opt-in webcam drawn by the ASCII pass.
+// "Try the mirror" (spec §2): an opt-in webcam drawn as ASCII text in its own canvas.
 // - It starts only on a click, and asks for video only.
 // - While it runs, "Camera on" and a Stop button show.
-// - It stops by itself when its controls ("Camera on" and Stop) leave the screen, the camera ends, the tab is hidden or the
-//   page closes.
-// - Frames never leave the browser. The <video> is drawn only into the page: by the ascii world, or by the text
-//   fallback below when no 3D world is drawing. Nothing is sent, stored or recorded.
-export function createMirror({ doc }) {
-  const chapter = doc.querySelector('.scene[data-world="ascii"]');
-  if (!chapter) return null;
+// - It stops by itself when its controls leave the screen, the camera ends, the tab is hidden or the page closes.
+// - Frames never leave the browser. The <video> is never added to the page: it is read into a tiny canvas and drawn as
+//   characters. Nothing is sent, stored or recorded.
+// `root` holds the controls Mirror.tsx renders (.mirror__start, .mirror__on, .mirror__stop and the .mirror__status
+// element); `canvas` is where the characters are drawn. dispose() stops everything and removes every listener, so a
+// client-side navigation (which fires no pagehide) leaves nothing behind.
+export function createMirror({ root, canvas }) {
+  const doc = root.ownerDocument;
   const win = doc.defaultView;
-  const frame = chapter.querySelector('.scene__frame');
-  const make = (tag, className, text = '') => {
-    const el = doc.createElement(tag);
-    el.className = className;
-    el.textContent = text;
-    return el;
-  };
-
-  const controls = make('div', 'mirror');
-  controls.setAttribute('role', 'group');
-  controls.setAttribute('aria-label', 'Mirror');
-  const startButton = make('button', 'mirror__start', 'Try the mirror');
-  const indicator = make('span', 'mirror__on', 'Camera on');
-  const stopButton = make('button', 'mirror__stop', 'Stop');
-  const status = make('p', 'mirror__status');
-  startButton.type = 'button';
-  stopButton.type = 'button';
-  stopButton.setAttribute('aria-label', 'Stop the camera');
-  status.setAttribute('role', 'status');
-  indicator.hidden = true;
-  stopButton.hidden = true;
-  controls.append(startButton, indicator, stopButton, status);
-  chapter.querySelector('.chapter__hook').after(controls);
-
-  const text = make('pre', 'mirror__ascii');
-  text.setAttribute('aria-hidden', 'true');
-  text.hidden = true;
-  const poster = frame.querySelector('.scene__poster');
-  const anchor = poster ? poster.closest('picture') || poster : null; // after the <picture>, never inside it
-  if (anchor) anchor.after(text);
-  else frame.prepend(text);
+  const startButton = root.querySelector('.mirror__start');
+  const indicator = root.querySelector('.mirror__on');
+  const stopButton = root.querySelector('.mirror__stop');
+  const status = root.querySelector('.mirror__status');
+  const ctx = canvas.getContext('2d');
 
   const video = doc.createElement('video');
   video.muted = true;
@@ -54,15 +31,33 @@ export function createMirror({ doc }) {
 
   let stream = null;
   let wanted = false;
+  let disposed = false;
   let raf = 0;
+  let lastDraw = 0;
+  let fontReady = null;
+  let observer = null;
 
-  // With no 3D world drawing the chapter, draw the webcam as text. CSS hides this element while the 3D world is
-  // live, and then it is skipped here (offsetParent is null).
-  function drawText() {
-    raf = win.requestAnimationFrame(drawText);
-    if (text.offsetParent === null || video.readyState < 2 || !video.videoWidth) return;
-    const cols = Math.max(1, Math.floor(frame.clientWidth / (TEXT_PX * 0.6)));
-    const rows = Math.max(1, Math.floor(frame.clientHeight / TEXT_PX));
+  function clearCanvas() {
+    canvas.width = 0; // resetting the size clears the picture, leaving the CSS background
+    canvas.height = 0;
+  }
+
+  function draw(now) {
+    raf = win.requestAnimationFrame(draw);
+    if (now - lastDraw < FRAME_MS || video.readyState < 2 || !video.videoWidth) return;
+    lastDraw = now;
+    const dpr = Math.min(win.devicePixelRatio || 1, 2);
+    const cssW = canvas.clientWidth;
+    const cssH = canvas.clientHeight;
+    if (!cssW || !cssH) return;
+    const cols = Math.max(1, Math.floor(cssW / (TEXT_PX * 0.6)));
+    const rows = Math.max(1, Math.floor(cssH / TEXT_PX));
+    const w = Math.round(cssW * dpr);
+    const h = Math.round(cssH * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
     if (sample.width !== cols || sample.height !== rows) {
       sample.width = cols;
       sample.height = rows;
@@ -73,16 +68,22 @@ export function createMirror({ doc }) {
     if (sw / sh > gridAspect) sw = sh * gridAspect;
     else sh = sw / gridAspect;
     sampleCtx.drawImage(video, (video.videoWidth - sw) / 2, (video.videoHeight - sh) / 2, sw, sh, 0, 0, cols, rows);
-    text.textContent = asciiRows(sampleCtx.getImageData(0, 0, cols, rows).data, cols, rows, { mirror: true }).join('\n');
+    const lines = asciiRows(sampleCtx.getImageData(0, 0, cols, rows).data, cols, rows, { mirror: true });
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, cssW, cssH);
+    ctx.fillStyle = INK;
+    ctx.font = `400 ${TEXT_PX}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.textBaseline = 'top';
+    const left = (cssW - cols * TEXT_PX * 0.6) / 2;
+    const top = (cssH - rows * TEXT_PX) / 2;
+    for (let y = 0; y < rows; y++) ctx.fillText(lines[y], left, top + y * TEXT_PX);
   }
 
   function show(on) {
     startButton.hidden = on;
     indicator.hidden = !on;
     stopButton.hidden = !on;
-    text.hidden = !on;
-    chapter.classList.toggle('is-mirroring', on);
-    if (!on) text.textContent = '';
   }
 
   function stop() {
@@ -91,17 +92,18 @@ export function createMirror({ doc }) {
     if (stream) stream.getTracks().forEach((track) => track.stop());
     stream = null;
     video.srcObject = null;
-    mirror.video = null;
     if (raf) win.cancelAnimationFrame(raf);
     raf = 0;
     status.textContent = '';
     sample.width = 0; // let go of the last low-resolution frame
     sample.height = 0;
+    clearCanvas();
     show(false);
     if (stopHadFocus) startButton.focus({ preventScroll: true }); // never leave focus on a hidden button
   }
 
   async function start() {
+    if (disposed || wanted) return;
     const hadFocus = doc.activeElement === startButton;
     status.textContent = '';
     const devices = win.navigator.mediaDevices;
@@ -113,7 +115,7 @@ export function createMirror({ doc }) {
     startButton.disabled = true;
     try {
       const got = await devices.getUserMedia(CAMERA_CONSTRAINTS);
-      if (!wanted) { // stopped while the browser was still asking
+      if (!wanted) { // stopped or disposed while the browser was still asking
         got.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -125,36 +127,57 @@ export function createMirror({ doc }) {
       }));
       video.srcObject = stream;
       await video.play().catch(() => {});
-      if (!wanted) return; // stopped while the video was starting
-      mirror.video = video;
+      // The canvas draws in JetBrains Mono, so wait for it. A failed load doesn't stop the mirror.
+      fontReady ||= (doc.fonts ? doc.fonts.load(FONT).catch(() => {}) : Promise.resolve());
+      await fontReady;
+      if (!wanted) return; // stopped while the video or the font was loading
       show(true);
       if (hadFocus) stopButton.focus();
       status.textContent = 'Camera on. The picture stays in your browser: nothing is sent or saved.';
-      raf = win.requestAnimationFrame(drawText);
+      raf = win.requestAnimationFrame(draw);
     } catch (err) {
-      stop();
-      status.textContent = cameraProblem(err);
+      if (!disposed) {
+        stop();
+        status.textContent = cameraProblem(err);
+      }
     } finally {
       startButton.disabled = false;
     }
   }
 
+  const onVisibility = () => {
+    if (!doc.hidden || !wanted) return;
+    stop();
+    status.textContent = 'The camera stopped when you left the tab.';
+  };
+  const onPageHide = () => { if (wanted) stop(); };
+
   startButton.addEventListener('click', start);
   stopButton.addEventListener('click', stop);
   // The camera never stays on behind your back.
   if ('IntersectionObserver' in win) {
-    new win.IntersectionObserver((entries) => {
+    observer = new win.IntersectionObserver((entries) => {
       const entry = entries[entries.length - 1];
       if (entry.isIntersecting || !wanted) return;
       stop();
       status.textContent = 'The camera stopped when you scrolled away.';
-    }).observe(controls);
+    });
+    observer.observe(root);
   }
-  doc.addEventListener('visibilitychange', () => {
-    if (!doc.hidden || !wanted) return;
-    stop();
-    status.textContent = 'The camera stopped when you left the tab.';
-  });
-  win.addEventListener('pagehide', () => { if (wanted) stop(); });
-  return { start, stop, controls };
+  doc.addEventListener('visibilitychange', onVisibility);
+  win.addEventListener('pagehide', onPageHide);
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stop(); // also covers a getUserMedia still pending: its stream is stopped when it arrives, as wanted is false
+    startButton.removeEventListener('click', start);
+    stopButton.removeEventListener('click', stop);
+    if (observer) observer.disconnect();
+    observer = null;
+    doc.removeEventListener('visibilitychange', onVisibility);
+    win.removeEventListener('pagehide', onPageHide);
+  }
+
+  return { start, stop, dispose };
 }

@@ -1,21 +1,21 @@
 import { it, expect } from 'vitest';
-import { CAMERA_CONSTRAINTS, cameraProblem, mirror } from '../../src/lib/camera.js';
+import { CAMERA_CONSTRAINTS, cameraProblem } from '../../src/lib/camera.js';
 
 it('asks for the front camera’s video only, never audio', () => {
   expect(CAMERA_CONSTRAINTS.audio).toBe(false);
   expect(CAMERA_CONSTRAINTS.video.facingMode).toBe('user');
 });
 
-it('explains clearly why the camera didn’t start, and that the model stays', () => {
+it('explains clearly why the camera didn’t start', () => {
   const named = (name) => cameraProblem(Object.assign(new Error('x'), { name }));
-  expect(named('NotAllowedError')).toMatch(/blocked/);
-  expect(named('SecurityError')).toMatch(/blocked/);
-  expect(named('NotFoundError')).toMatch(/No camera was found/);
-  expect(named('NotReadableError')).toMatch(/busy/);
-  expect(cameraProblem(null)).toMatch(/isn’t available in this browser/);
-  for (const message of [named('NotAllowedError'), named('NotFoundError'), cameraProblem(null)]) expect(message).toMatch(/the model stays on screen/);
-});
-
-it('starts with no video shared', () => {
-  expect(mirror.video).toBeNull();
+  const blocked = 'Camera access was blocked. You can allow the camera for this site in your browser and try again.';
+  expect(named('NotAllowedError')).toBe(blocked);
+  expect(named('SecurityError')).toBe(blocked);
+  expect(named('NotFoundError')).toBe('No camera was found.');
+  expect(named('OverconstrainedError')).toBe('No camera was found.');
+  expect(named('NotReadableError')).toBe('The camera is busy in another app.');
+  expect(named('AbortError')).toBe('The camera is busy in another app.');
+  expect(named('SomethingElse')).toBe('The camera isn’t available in this browser.');
+  expect(cameraProblem(null)).toBe('The camera isn’t available in this browser.');
+  for (const message of [blocked, named('NotFoundError'), named('NotReadableError'), cameraProblem(null)]) expect(message).not.toMatch(/model/);
 });
