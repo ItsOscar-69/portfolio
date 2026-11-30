@@ -13,10 +13,12 @@ import { createComposite } from '../stage/composite.ts';
 //
 // Aborting `signal` stops it at once, even mid-load: whatever it has made is freed, and runWorld rejects with an
 // AbortError. A load that finishes after its component has gone leaves no renderer, loop or context behind.
+// pause() holds it still: no frames are drawn and its clock stops, so the last picture stays, until resume() (ruling
+// M3-R21). A resize while paused redraws that same moment, since resizing clears the canvas.
 
 export type WorldName = 'pico' | 'layers';
 export interface WorldInput { progress: number; pointer: { x: number; y: number } }
-export interface RunHandle { setInput(input: Partial<WorldInput>): void; dispose(): void }
+export interface RunHandle { setInput(input: Partial<WorldInput>): void; pause(): void; resume(): void; dispose(): void }
 
 interface World {
   scene: THREE.Scene;
@@ -93,12 +95,13 @@ export async function runWorld(opts: {
     let width = 0;
     let height = 0;
     let dpr = 0;
-    // CSS px and the device pixel ratio for the world; drawing-buffer px for the target and the bloom.
+    // CSS px and the device pixel ratio for the world; drawing-buffer px for the target and the bloom. Returns whether
+    // anything changed.
     const resize = () => {
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       const nextDpr = Math.min(window.devicePixelRatio || 1, dprCap);
-      if (!w || !h || (w === width && h === height && nextDpr === dpr)) return;
+      if (!w || !h || (w === width && h === height && nextDpr === dpr)) return false;
       width = w;
       height = h;
       dpr = nextDpr;
@@ -108,6 +111,7 @@ export async function runWorld(opts: {
       target.setSize(buffer.x, buffer.y);
       bloom.resize(buffer.x, buffer.y);
       world.resize(w, h, dpr);
+      return true;
     };
 
     let glow = floatTargets;
@@ -147,6 +151,7 @@ export async function runWorld(opts: {
 
     let last = 0;
     let onScreen = false;
+    let paused = false;
     const frame = (now: number) => {
       raf = 0;
       if (disposed) return;
@@ -156,7 +161,7 @@ export async function runWorld(opts: {
       try { draw(delta); } catch (err) { fail(err); }
     };
     const run = () => {
-      if (disposed || raf || !onScreen || document.hidden) return;
+      if (disposed || paused || raf || !onScreen || document.hidden) return;
       last = 0;
       raf = requestAnimationFrame(frame);
     };
@@ -173,7 +178,9 @@ export async function runWorld(opts: {
     seen.observe(canvas);
     cleanups.push(() => seen.disconnect());
     const sized = new ResizeObserver(() => {
-      try { resize(); } catch (err) { fail(err); }
+      try {
+        if (resize() && paused) draw(0); // the same moment again: delta 0 moves nothing and the clock stays
+      } catch (err) { fail(err); }
     });
     sized.observe(canvas);
     cleanups.push(() => sized.disconnect());
@@ -196,6 +203,15 @@ export async function runWorld(opts: {
       setInput(next) {
         if (next.progress !== undefined) input.progress = next.progress;
         if (next.pointer) input.pointer = { x: next.pointer.x, y: next.pointer.y };
+      },
+      pause() {
+        paused = true;
+        stop();
+      },
+      resume() {
+        if (!paused) return;
+        paused = false;
+        run(); // its first frame has delta 0, so the clock picks up where it stopped
       },
       dispose,
     };

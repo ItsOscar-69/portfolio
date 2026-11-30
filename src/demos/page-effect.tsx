@@ -146,6 +146,24 @@ export function usePageEffect(ref: RefObject<HTMLElement | null>, name = 'A page
   return { status, setStatus };
 }
 
+/**
+ * A height for an effect's wrapper, from the content's own box. With HTML-in-canvas, Canvas UI moves the content into
+ * an absolutely placed canvas, so nothing else gives the wrapper a height and it collapses to 0 px. `measure` is the
+ * ref for a box around the content: it reads the height when it mounts (before paint) and whenever it changes.
+ */
+export function useMeasuredHeight(): [number | undefined, (el: HTMLElement | null) => (() => void) | undefined] {
+  const [height, setHeight] = useState<number>();
+  const measure = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const fit = () => setHeight(Math.ceil(el.getBoundingClientRect().height));
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, []);
+  return [height, measure];
+}
+
 // The plain content, handed from EffectBoundary to next/dynamic's `loading` component.
 const Fallback = createContext<ReactNode>(null);
 

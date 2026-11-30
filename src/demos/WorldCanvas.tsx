@@ -16,6 +16,8 @@ import type { RunHandle, WorldInput, WorldName } from './world-runner.ts';
 // M3-R18, R18a).
 // A load cut off by leaving isn't a failure (ruling M3-R10): an unmount aborts this run's own signal, and a reload or
 // full navigation sets usePageLeaving. Either way nothing is logged and no status is set.
+// `paused` holds a running world still, its picture and its clock (ruling M3-R21): a reduced-motion demo the visitor
+// has stopped. It can go either way, any number of times.
 // The world always gets layout 'centred', so its subject sits in the middle of the box, as in the still (ruling M3-R4).
 // The [data-demo] box itself is the bare 4:3 picture, with the frame (border, corners) on the element around it, so a
 // screenshot of it is a clean still (Task 5 makes DEAD TIRED's that way).
@@ -28,12 +30,13 @@ export function NeedsWebGL() {
 }
 
 /** `still.src` is root-relative, with a leading slash ('/projects/…'); withBase adds the base path. */
-export function WorldCanvas({ world, options, still, input, start = true, className = '' }: {
+export function WorldCanvas({ world, options, still, input, start = true, paused = false, className = '' }: {
   world: WorldName;
   options?: Record<string, unknown>;
   still: { src: string; alt: string };
   input?: Partial<WorldInput>;
   start?: boolean;
+  paused?: boolean;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -46,6 +49,7 @@ export function WorldCanvas({ world, options, still, input, start = true, classN
   // Read when the world starts, and kept up to date after, without restarting it.
   const startOptions = useRef(options);
   const latestInput = useRef(input);
+  const latestPaused = useRef(paused);
   useEffect(() => {
     startOptions.current = options;
   }, [options]);
@@ -53,6 +57,11 @@ export function WorldCanvas({ world, options, still, input, start = true, classN
     latestInput.current = input;
     if (input) handle.current?.setInput(input);
   }, [input]);
+  useEffect(() => {
+    latestPaused.current = paused;
+    if (paused) handle.current?.pause();
+    else handle.current?.resume();
+  }, [paused]);
 
   useEffect(() => {
     const el = box.current;
@@ -95,6 +104,7 @@ export function WorldCanvas({ world, options, still, input, start = true, classN
           running = made;
           handle.current = made;
           if (latestInput.current) made.setInput(latestInput.current);
+          if (latestPaused.current) made.pause();
           setStatus('ready');
         })
         .catch(failed);

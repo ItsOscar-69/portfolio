@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { EffectBoundary, EffectReady, ShowFallback, usePageEffect } from './page-effect.tsx';
+import { EffectBoundary, EffectReady, ShowFallback, useMeasuredHeight, usePageEffect } from './page-effect.tsx';
 
 // Canvas UI's Peel on a design: near its right edge the design peels back like a sticker to show `skeleton` under it.
 // Peel draws through HTML-in-canvas and does nothing without it, and the host loads nothing under reduced motion or
@@ -22,18 +22,9 @@ export function PeelDesign({ design, skeleton }: { design: ReactNode; skeleton: 
   const failed = useCallback(() => setStatus('failed'), [setStatus]);
   const [showSkeleton, setShowSkeleton] = useState(false);
 
-  // With HTML-in-canvas, Peel moves the design into its canvas, which is absolutely placed, so nothing gives Peel's
-  // wrapper a height and it collapses to 0 px. It gets the design's own height, read when it mounts (before paint) and
-  // whenever it changes, which for a picture with an aspect ratio is that aspect ratio at the current width.
-  const [height, setHeight] = useState<number>();
-  const measure = useCallback((el: HTMLDivElement | null) => {
-    if (!el) return;
-    const fit = () => setHeight(Math.ceil(el.getBoundingClientRect().height));
-    fit();
-    const resize = new ResizeObserver(fit);
-    resize.observe(el);
-    return () => resize.disconnect();
-  }, []);
+  // Peel's wrapper gets the design's own height, which nothing else gives it with HTML-in-canvas. For a picture with
+  // an aspect ratio, that is the aspect ratio at the current width.
+  const [height, measure] = useMeasuredHeight();
 
   const view = 'col-start-1 row-start-1 transition-opacity duration-400 ease-out';
   return (

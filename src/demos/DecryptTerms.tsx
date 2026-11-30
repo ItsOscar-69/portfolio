@@ -1,9 +1,9 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { EffectBoundary, EffectReady, ShowFallback, usePageEffect } from './page-effect.tsx';
+import { EffectBoundary, EffectReady, ShowFallback, useMeasuredHeight, usePageEffect } from './page-effect.tsx';
 
 // Canvas UI's Decrypt Reveal on the HALCYON terms: the fine print is scrambled and decodes around the cursor. Without
 // HTML-in-canvas, Canvas UI shows the terms plainly itself. Colours are the HALCYON page's accent and tint.
@@ -17,17 +17,8 @@ export function DecryptTerms({ children }: { children: ReactNode }) {
   const ready = useCallback(() => setStatus('ready'), [setStatus]);
   const failed = useCallback(() => setStatus('failed'), [setStatus]);
 
-  // With HTML-in-canvas, Canvas UI moves the content into its canvas, which is absolutely placed, so nothing gives the
-  // effect a height. It gets the content's own height, read when it mounts (before paint) and whenever it changes.
-  const [height, setHeight] = useState<number>();
-  const measure = useCallback((el: HTMLDivElement | null) => {
-    if (!el) return;
-    const fit = () => setHeight(Math.ceil(el.getBoundingClientRect().height));
-    fit();
-    const resize = new ResizeObserver(fit);
-    resize.observe(el);
-    return () => resize.disconnect();
-  }, []);
+  // The effect gets the terms' own height, which nothing else gives it with HTML-in-canvas.
+  const [height, measure] = useMeasuredHeight();
 
   return (
     <div ref={box} data-page-effect={status} data-testid="decrypt-host">

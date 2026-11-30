@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.ts';
 import type { Page } from '@playwright/test';
+import sharp from 'sharp';
 import { projects } from '../../src/content/projects.ts';
 import { EFFECTS } from '../../src/lib/led/effects.js';
 
@@ -278,6 +279,23 @@ async function mouseToLayersCentre(page: Page) {
   const box = (await layersBox(page).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 }
+// The progress once it has stopped easing: the same reading three times running, 400 ms apart.
+async function settledProgress(page: Page) {
+  const reads: number[] = [];
+  await expect.poll(async () => {
+    reads.push(await progressOf(page));
+    return reads.length >= 3 && reads.slice(-3).every((r) => r === reads[reads.length - 1]);
+  }, { message: 'the progress settles', intervals: [400], timeout: 30_000 }).toBe(true);
+  return reads[reads.length - 1];
+}
+// The mean absolute difference between two screenshots of the same size, per channel, 0 to 255.
+async function meanDifference(a: Buffer, b: Buffer) {
+  const [x, y] = await Promise.all([a, b].map((png) => sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })));
+  expect([y.info.width, y.info.height], 'two shots of the same size').toEqual([x.info.width, x.info.height]);
+  let sum = 0;
+  for (let i = 0; i < x.data.length; i++) sum += Math.abs(x.data[i] - y.data[i]);
+  return sum / x.data.length;
+}
 
 test.describe('the DEAD TIRED layers', () => {
   test('the layers demo comes apart and back together', async ({ page }) => {
@@ -292,9 +310,41 @@ test.describe('the DEAD TIRED layers', () => {
     await centreLayers(page);
     await mouseToLayersCentre(page);
     await expect.poll(() => progressOf(page), { message: 'flat with the demo centred and the mouse at its centre' }).toBeCloseTo(0.7, 1);
+
+    // Ruling M3-R22: the world draws the progress. data-progress is only LayersDemo's input, so the pictures must
+    // differ too: flat against partly apart (the pointer far off lifts it to 0.42) by clearly more than two flat shots
+    // a second apart, which differ only by the dust's drift. Each shot waits for the progress to settle and the
+    // stack's turn to ease after it.
+    await settledProgress(page);
+    await page.waitForTimeout(1500);
+    const flat = await layersBox(page).screenshot();
+    await page.waitForTimeout(1000);
+    const flatAgain = await layersBox(page).screenshot();
+    await page.mouse.move(0, 0);
+    await expect.poll(() => progressOf(page), { message: 'partly apart with the pointer far off' }).toBeLessThan(0.45);
+    await settledProgress(page);
+    await page.waitForTimeout(1500);
+    const apart = await layersBox(page).screenshot();
+    const drift = await meanDifference(flat, flatAgain);
+    const moved = await meanDifference(flat, apart);
+    expect(moved, `flat vs apart ${moved.toFixed(2)}, flat vs flat ${drift.toFixed(2)}`).toBeGreaterThan(Math.max(4 * drift, drift + 2));
+
     await layersTopAt(page, 0.85);
     await expect.poll(() => progressOf(page), { message: "apart with the demo's top at 85% of the viewport" }).toBeLessThan(0.35);
     expect(errors).toEqual([]);
+  });
+
+  // T5-1: the pointer's distance is measured again on every scroll, from where the pointer is now. A mouse that stays
+  // put while the page scrolls the demo under it counts from the demo's new place, not from where it was.
+  test('a mouse left still while the demo scrolls under it counts from where the demo is now', async ({ page }) => {
+    await page.goto(DEAD);
+    await expect.poll(() => progressOf(page), { message: 'apart, far below the screen' }).toBe(0);
+    // Where the picture's centre will be once it is scrolled to the middle: its own x, the viewport's centre in y.
+    const box = (await layersBox(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, 450);
+    await page.waitForTimeout(300);
+    await centreLayers(page);
+    await expect.poll(() => progressOf(page), { message: 'flat with the demo scrolled under the still mouse' }).toBeCloseTo(0.7, 1);
   });
 
   test('under reduced motion the layers wait for play', async ({ page }) => {
@@ -334,11 +384,29 @@ test.describe('the DEAD TIRED layers', () => {
     await layersPlay(page).click();
     await expect(layersBox(page)).toHaveAttribute('data-demo', 'ready', { timeout: 120_000 });
     expect(await contexts()).toBeGreaterThan(0);
-    // Pressed again it holds the print flat, and the world it started stays (start only goes false to true).
+    // Ruling M3-R21: pressed again, nothing moves. The progress stays where it was (the pointer on Play, below the
+    // picture, holds it partly apart), and the world's picture holds too, dust and all. The world it started stays
+    // (start only goes false to true), and pressing Play once more moves it on again.
+    await layersPlay(page).hover();
+    await settledProgress(page);
     await layersPlay(page).click();
     await expect(layersPlay(page)).toHaveAttribute('aria-pressed', 'false');
-    await expect.poll(() => progressOf(page)).toBe(0.7);
+    await page.waitForTimeout(300);
+    const held = await progressOf(page);
+    expect(held, 'held partly apart, not snapped flat').toBeLessThan(0.6);
+    await layersTopAt(page, 0);
+    await page.waitForTimeout(500);
+    expect(await progressOf(page), 'held where it was after a scroll').toBe(held);
+    const first = await layersBox(page).screenshot();
+    await page.waitForTimeout(1000);
+    const second = await layersBox(page).screenshot();
+    expect(await meanDifference(first, second), 'two shots of the held world a second apart').toBe(0);
     await expect(layersBox(page)).toHaveAttribute('data-demo', 'ready');
+
+    await layersPlay(page).click();
+    await expect(layersPlay(page)).toHaveAttribute('aria-pressed', 'true');
+    await layersTopAt(page, 0.85);
+    await expect.poll(() => progressOf(page), { message: 'moves again once played' }).toBeLessThan(0.35);
     expect(errors).toEqual([]);
   });
 

@@ -66,6 +66,30 @@ const skeletonView = (page: Page) => page.getByTestId('skeleton-view');
 const skeletonToggle = (page: Page) => page.getByRole('button', { name: 'Show the skeleton', exact: true });
 const DESIGN = '[aria-label="The finished DEAD TIRED design"]';
 
+// Records each view's own transitionend (propertyName and elapsedTime in ms), so a test can see a whole 400 ms
+// opacity transition ran, however SwiftShader times the frames. It returns a function that reads the records so far
+// and clears them.
+async function watchFades(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __fades: Record<string, string[]> };
+    w.__fades = { 'design-view': [], 'skeleton-view': [] };
+    for (const id of Object.keys(w.__fades)) {
+      const el = document.querySelector(`[data-testid="${id}"]`)!;
+      el.addEventListener('transitionend', (e) => {
+        const t = e as TransitionEvent;
+        if (t.target === el) w.__fades[id].push(`${t.propertyName} ${Math.round(t.elapsedTime * 1000)} ms`);
+      });
+    }
+  });
+  return () => page.evaluate(() => {
+    const w = window as unknown as { __fades: Record<string, string[]> };
+    const seen = JSON.parse(JSON.stringify(w.__fades)) as Record<string, string[]>;
+    for (const id of Object.keys(w.__fades)) w.__fades[id] = [];
+    return seen;
+  });
+}
+const BOTH_FADED = { 'design-view': ['opacity 400 ms'], 'skeleton-view': ['opacity 400 ms'] };
+
 test('the HALCYON terms are real text', async ({ page }) => {
   await page.goto(HALCYON);
   await expect(terms(page).getByRole('heading', { level: 3 })).toHaveText('Terms of installation');
@@ -131,15 +155,21 @@ test('the skeleton toggle works in every browser', async ({ page }) => {
   await expect(skeletonView(page)).toHaveCSS('opacity', '0');
   expect(await violations(page), 'axe with the toggle not pressed').toEqual([]);
 
-  // A 400 ms crossfade. The opacity checks below retry: under SwiftShader a busy page can hold a frame back, and a
-  // fixed wait then reads the fade mid-way.
-  for (const view of [designView(page), skeletonView(page)]) {
-    await expect(view).toHaveCSS('transition-property', 'opacity');
-    await expect(view).toHaveCSS('transition-duration', '0.4s');
-  }
+  // A 400 ms crossfade, each way: both views finish a 400 ms opacity transition (transitionend's elapsedTime), which
+  // a swap or a jump wouldn't give, and it starts at once (elapsedTime leaves out a delay, so that is read itself).
+  for (const view of [designView(page), skeletonView(page)]) await expect(view).toHaveCSS('transition-delay', '0s');
+  const takeFades = await watchFades(page);
+  // Both views' records, gathered until each has one.
+  const crossfade = async (message: string) => {
+    const seen: Record<string, string[]> = { 'design-view': [], 'skeleton-view': [] };
+    await expect.poll(async () => {
+      for (const [id, ends] of Object.entries(await takeFades())) seen[id].push(...ends);
+      return seen;
+    }, { message }).toEqual(BOTH_FADED);
+  };
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await page.waitForTimeout(600); // the crossfade, and some
+  await crossfade('both views crossfade over 400 ms');
   await expect(skeletonView(page), 'the skeleton shows').toHaveCSS('opacity', '1');
   await expect(designView(page), 'the design fades out').toHaveCSS('opacity', '0');
   await expect(designView(page)).toHaveJSProperty('inert', true);
@@ -149,7 +179,7 @@ test('the skeleton toggle works in every browser', async ({ page }) => {
   await toggle.focus();
   await page.keyboard.press('Space');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  await page.waitForTimeout(600);
+  await crossfade('both views crossfade back over 400 ms');
   await expect(designView(page)).toHaveCSS('opacity', '1');
   await expect(skeletonView(page)).toHaveCSS('opacity', '0');
   await expect(skeletonView(page)).toHaveJSProperty('inert', true);
@@ -238,7 +268,6 @@ test.describe('reduced motion', () => {
 
     await skeletonToggle(page).click();
     await expect(skeletonToggle(page)).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(600);
     await expect(skeletonView(page)).toHaveCSS('opacity', '1');
     await expect(designView(page)).toHaveCSS('opacity', '0');
     expect(errors).toEqual([]);
