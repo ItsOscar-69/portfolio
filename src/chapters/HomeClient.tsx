@@ -166,22 +166,28 @@ export function HomeClient({ items, tints }: { items: MenuItem[]; tints: string[
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('keydown', onKey);
-      unsubscribe(); // first, so nothing below is mirrored back onto <html>
+      unsubscribe(); // first, so nothing below, or in the effect after this one, is mirrored back onto <html>
       setLenis(null);
       lenis?.destroy();
-      // The next visit starts clean: a failed effect is tried again, and a menu removed while open (Back, or Forward)
-      // doesn't leave the keys ignored. The stage and the effects reset their own entries as they're torn down, only ever
-      // to off or null, so it doesn't matter which order React runs these cleanups in.
-      homeStore.set({ still: null, effects: {}, menuOpen: false, strip: { colour: null, effect: null }, rest: -1 });
-      // A project page inherits nothing of the home page.
       delete html.dataset.tint;
       delete html.dataset.current;
       delete html.dataset.still;
-      delete html.dataset.stage;
-      delete html.dataset.rest;
-      html.style.removeProperty('--tint');
+      homeStore.set({ still: null });
     };
   }, [tints]);
+
+  // Leaving the home page. The effect above also re-runs while the page stays (a click on "Oscar" here gives it a new
+  // `tints`), with the stage and the effects still up, so this reset is kept to an unmount. The next visit starts clean: a
+  // failed effect is tried again, and a menu removed while open (Back or Forward) doesn't leave the keys ignored. The
+  // stage and the effects reset their own entries as they're torn down, only ever to off or null, so the order React runs
+  // these cleanups in doesn't matter. And a project page inherits nothing of the home page.
+  useEffect(() => () => {
+    const html = document.documentElement;
+    homeStore.set({ effects: {}, menuOpen: false, strip: { colour: null, effect: null }, rest: -1 });
+    delete html.dataset.stage;
+    delete html.dataset.rest;
+    html.style.removeProperty('--tint');
+  }, []);
 
   return (
     <>

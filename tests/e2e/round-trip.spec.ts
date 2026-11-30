@@ -147,6 +147,27 @@ test('a round trip to a project page and back starts the home page clean', async
   expect(errors).toEqual([]);
 });
 
+// HomeClient's main effect also re-runs while the home page stays (the "Oscar" link here gives it new props), so the
+// reset for the next visit must wait for a real unmount, or it turns off the effects still showing.
+test('the Oscar link on the home page leaves its effects showing', async ({ page }) => {
+  await page.goto('');
+  await expect(html(page)).toHaveAttribute('data-stage', 'live', { timeout: 60_000 });
+  await expect(page.locator('#opening')).toHaveAttribute('data-effect', 'ready', { timeout: 60_000 });
+  await markPage(page);
+  await page.locator('#opening').evaluate((el) => {
+    const seen: string[] = [];
+    (window as unknown as { __effect: string[] }).__effect = seen;
+    new MutationObserver(() => seen.push(el.getAttribute('data-effect') ?? '(removed)')).observe(el, { attributes: true, attributeFilter: ['data-effect'] });
+  });
+  await page.getByRole('link', { name: 'Oscar' }).click();
+  await page.waitForTimeout(3000);
+  const values = await page.evaluate(() => (window as unknown as { __effect: string[] }).__effect);
+  expect(values.filter((v) => v !== 'ready'), "the opening's data-effect after the click").toEqual([]);
+  await expect(page.locator('#opening')).toHaveAttribute('data-effect', 'ready');
+  await expect(html(page)).toHaveAttribute('data-stage', 'live');
+  expect(await samePage(page), 'the click stayed in the same document').toBe(true);
+});
+
 test.describe('an effect that failed on the last visit', () => {
   test.use({ strictNetwork: false }); // the silhouette's first 404 is the point
 
