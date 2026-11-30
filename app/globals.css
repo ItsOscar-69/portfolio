@@ -81,13 +81,14 @@ html[data-still] [data-rest-effect] { transition: none; }
 
 /* The chapter scrim darkens the lower part of the screen, where the text sits under the object. It fades out at the
    section's bottom edge, so a hand-off's particles never cross a hard line where one section's scrim meets the next.
-   From aspect 1.2 the object sits beside the text instead (stageLayout's wide layout), so the text is on the plain
-   tint and there's no scrim: on a near-black tint a sideways gradient would only show as bands. */
+   From aspect 1.2 and 1024 px wide the object sits beside a text column 45% wide (stageLayout's wide layout), so the
+   text is on the plain tint and there's no scrim: on a near-black tint a sideways gradient would only show as bands.
+   Narrower wide screens keep it, as their text column is 60% wide and can reach the object's edge. */
 .chapter-scrim {
   background: linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.6) 45%, transparent 80%);
   mask-image: linear-gradient(to top, transparent, #000 4rem);
 }
-@media (min-aspect-ratio: 6/5) {
+@media (min-aspect-ratio: 6/5) and (min-width: 1024px) {
   .chapter-scrim { background: none; mask-image: none; }
 }
 @media (min-width: 1024px) {
