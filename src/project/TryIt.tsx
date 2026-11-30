@@ -1,6 +1,8 @@
 import type { Project } from '../content/types.ts';
+import { LightShow } from '../demos/LightShow.tsx';
 import { withBase } from '../lib/base.ts';
 import { Poster } from '../site/Poster.tsx';
+import { CodePanel } from './CodePanel.tsx';
 import { HalcyonTerms } from './HalcyonTerms.tsx';
 import { Section } from './Section.tsx';
 
@@ -16,10 +18,13 @@ export function TryIt({ project }: { project: Project }) {
             className="h-[70vh] w-full rounded border border-[var(--hairline)] bg-black"
           />
         </div>
+      ) : project.demo === 'light-show' ? (
+        <LightShow>
+          <CodePanel id="pico-light-show" file="boot.py" caption="The boot.py the strip is running, line by line" />
+        </LightShow>
       ) : (
         <div>
           <Poster id={project.id} alt={`${project.title} on this site`} className="h-auto w-full rounded border border-[var(--hairline)]" />
-          <p className="mt-4 text-[var(--muted)]">The live demo arrives in milestone 3</p>
         </div>
       )}
       {project.links && project.links.length > 0 && (

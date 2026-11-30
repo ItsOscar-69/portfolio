@@ -14,6 +14,8 @@ const LED_RADIUS = 0.055;
 const HALO_SIZE = 0.34; // world units across a fully lit LED's halo
 const STRIP_HALF_WIDTH = 2.05; // half the strip's width, ends included, for fitting it on screen
 const WIDE_SHIFT = 0.55; // wide screens: the strip's centre, as a fraction of the half-width right of centre
+const FOV = 35; // the camera's vertical field of view, in degrees
+const CAMERA_Z = 4.6; // the camera's distance from the strip
 const BLOOM = { strength: 0.5, radius: 0.4, threshold: 0.3 };
 const REST = { progress: 1, pointer: { x: 0, y: 0 } }; // the pose restShape describes
 const SPARK_RADIUS = 0.08; // how far restShape's particles stray from their bead, in strip units
@@ -22,6 +24,23 @@ const UNLIT_SPARK = 0.35; // an unlit bead's particles are the accent at this br
 
 // '#rrggbb' as the value that reaches the screen: three would otherwise convert it to linear.
 const raw = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+
+// Where resize puts the strip for an aspect: x and y as fractions of the half-width and half-height, and fit, the strip's
+// scale. 'auto' (the default, and anything unknown) is the home page's: on wide screens (from aspect 1.2, like the
+// stage's other objects) beside the chapter text, in the room on its right, since a short screen leaves no band above
+// the text; otherwise across the screen, lifted above the title. 'centred' is a project page's demo box (rulings M3-R4,
+// R9): the strip's centre at the canvas centre at any aspect, at the narrow screens' fit, 90% of the width.
+export function layoutFor(aspect, layout = 'auto') {
+  const halfW = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * CAMERA_Z * aspect;
+  if (layout === 'centred') return { x: 0, y: 0, fit: Math.min(1, (halfW * 0.9) / STRIP_HALF_WIDTH) };
+  const wide = aspect >= 1.2;
+  const x = wide ? halfW * WIDE_SHIFT : 0;
+  return {
+    x: wide ? WIDE_SHIFT : 0,
+    y: wide ? 0 : aspect < 0.8 ? 0.3 : 0.2,
+    fit: Math.min(1, (wide ? halfW * 0.95 - x : halfW * 0.9) / STRIP_HALF_WIDTH),
+  };
+}
 
 // The strip's turn and tilt for a chapter progress and pointer: turned to show the curve at 0, facing you by 0.6.
 function poseAt(progress, pointer) {
@@ -73,6 +92,7 @@ function ribbon(curve, height, samples = 96) {
 export default {
   name: 'pico',
   // options.progress: the progress it starts posed at (0 by default). options.accent: restShape's unlit sparks.
+  // options.layout: 'auto' (the default, the home page's) or 'centred' (a project page's demo box); see layoutFor.
   async create(stage, options = {}) {
     const player = sharedPlayer();
     const curve = new THREE.CatmullRomCurve3([
@@ -132,8 +152,8 @@ export default {
     const scene = new THREE.Scene();
     scene.background = raw('#090909');
     scene.add(strip);
-    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
-    camera.position.set(0, 0.35, 4.6);
+    const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 50);
+    camera.position.set(0, 0.35, CAMERA_Z);
     camera.lookAt(0, 0, 0);
 
     const colour = new THREE.Color();
@@ -206,14 +226,10 @@ export default {
         const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
         const halfH = tanHalf * camera.position.z;
         const halfW = halfH * camera.aspect;
-        // Wide screens (from aspect 1.2, like the stage's other objects): beside the chapter text, in the room on its
-        // right, since a short screen leaves no band above the text. Otherwise across the screen, above the title.
-        const wide = camera.aspect >= 1.2;
-        const x = wide ? halfW * WIDE_SHIFT : 0;
-        const fit = Math.min(1, (wide ? halfW * 0.95 - x : halfW * 0.9) / STRIP_HALF_WIDTH);
+        const { x, y, fit } = layoutFor(camera.aspect, options.layout);
         strip.scale.setScalar(fit);
-        strip.position.x = x;
-        strip.position.y = wide ? 0 : halfH * (camera.aspect < 0.8 ? 0.3 : 0.2);
+        strip.position.x = halfW * x;
+        strip.position.y = halfH * y;
         haloUniforms.uScale.value = (HALO_SIZE * fit * height * dpr) / (2 * tanHalf);
       },
       dispose() {

@@ -94,3 +94,32 @@ html[data-still] [data-rest-effect] { transition: none; }
 @media (min-width: 1024px) {
   .chapter-title { font-size: clamp(2rem, min(5vw, 11svh), 5.5rem); }
 }
+
+/* A project page's 3D demo (src/demos/WorldCanvas.tsx): a 4:3 box no taller than most of the screen, with the canvas
+   fading in over the still once the world has drawn. */
+.world-demo { width: 100%; max-width: min(56rem, calc(80svh * 4 / 3)); }
+[data-demo] > canvas { opacity: 0; transition: opacity 400ms ease; }
+[data-demo='ready'] > canvas { opacity: 1; }
+
+/* The Pico light show (src/demos/light-show.js): play/pause and the effect chips under the strip, and at the top of the
+   code panel the effect playing, a strip of 20 dots in the LEDs' colours and the boot.py line it's running. The dot
+   strip in the controls stands in for the 3D strip until that's ready. */
+.lightshow { display: flex; flex-wrap: wrap; gap: 8px; max-width: 640px; }
+.lightshow button { padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 999px; background: rgb(9 9 9 / 0.6); color: var(--text); font: 500 12px/1 var(--font-mono); letter-spacing: 0.04em; cursor: pointer; }
+.lightshow button:hover { border-color: var(--text); }
+.lightshow .chip[aria-pressed='true'] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.lightshow__play { min-width: 76px; }
+.lightshow__now { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+.lightshow__name { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.02em; }
+.lightshow__strip { display: inline-flex; gap: 4px; padding: 8px; border-radius: 999px; background: #141414; }
+.lightshow__strip i { width: 8px; height: 8px; border-radius: 50%; background: #000; }
+.lightshow__strip--intro { flex: 0 0 auto; margin-right: 100%; margin-bottom: 8px; }
+[data-testid='light-show']:has([data-demo='ready']) .lightshow__strip--intro { display: none; }
+.code-panel pre { position: relative; } /* the lines' offsetTop, for scrolling the box to the running line */
+.code-line { display: inline-block; min-width: 100%; min-height: 1.6em; vertical-align: top; }
+.code-line.is-running { background: rgb(57 208 255 / 0.16); box-shadow: inset 3px 0 0 #39d0ff; }
+/* Phones turned sideways: the controls take the full width, and the dot strip sits in their row. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .lightshow { max-width: none; }
+  .lightshow__strip--intro { margin-right: 0; margin-bottom: 0; }
+}

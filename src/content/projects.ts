@@ -105,7 +105,7 @@ export const projects: Project[] = [
     ],
     pictures: {
       idea: { src: 'projects/pico-light-show/cover.webp', alt: 'An illustration of twenty LEDs in a row with a rainbow comet trail', caption: 'An illustration of the strip mid-comet' },
-      credit: { src: 'posters/pico-light-show.webp', alt: 'The 20-LED strip glowing in a wave of colours', caption: 'The strip on this site, running the real show' },
+      credit: { src: 'posters/pico-light-show.webp', alt: 'The 20-LED strip with a cyan and a magenta light running along it', caption: 'The strip on this site, running the real show' },
       inside: { code: 'boot.py', lines: [13, 31], caption: 'The PIO driver in boot.py that talks to the WS2812 strip' },
     },
     demo: 'light-show',

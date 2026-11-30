@@ -1,16 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { tierParam } from '../lib/tier-param.ts';
 import { homeStore } from './home-store.ts';
-
-const TIERS = ['high', 'mid', 'low'] as const;
-type Tier = (typeof TIERS)[number];
-
-// ?tier=high|mid|low overrides the device's own tier.
-function tierParam(): Tier | undefined {
-  const value = new URLSearchParams(window.location.search).get('tier');
-  return TIERS.find((t) => t === value);
-}
 
 // The particle stage's canvas. three.js and the stage load only after the page has loaded and gone idle,
 // so the posters paint first and the initial script stays small.
@@ -30,7 +22,7 @@ export function StageHost() {
       idle = 0;
       timer = 0;
       import('../stage/stage.ts')
-        .then(({ createStage }) => (signal.aborted ? null : createStage({ canvas, store: homeStore, signal, tier: tierParam() })))
+        .then(({ createStage }) => (signal.aborted ? null : createStage({ canvas, store: homeStore, signal, tier: tierParam(window.location.search) })))
         .catch((err: unknown) => {
           if (signal.aborted) return;
           console.error('[stage] The particle stage failed to load, so the posters show instead.', err);
