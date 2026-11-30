@@ -1,6 +1,7 @@
 import type { Project } from '../content/types.ts';
 import { withBase } from '../lib/base.ts';
 import { Poster } from '../site/Poster.tsx';
+import { HalcyonTerms } from './HalcyonTerms.tsx';
 import { Section } from './Section.tsx';
 
 export function TryIt({ project }: { project: Project }) {
@@ -30,6 +31,7 @@ export function TryIt({ project }: { project: Project }) {
           ))}
         </ul>
       )}
+      {project.demo === 'halcyon-frame' && <HalcyonTerms />}
     </Section>
   );
 }
