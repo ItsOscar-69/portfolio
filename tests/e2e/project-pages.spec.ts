@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.ts';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { projects } from '../../src/content/projects.ts';
 import { formatMonth, statusLabel } from '../../src/content/format.ts';
 import { basePath } from '../../site.config.mjs';
@@ -26,6 +26,43 @@ for (const [i, p] of projects.entries()) {
       const next = projects[(i + 1) % projects.length];
       await expect(page.getByRole('link', { name: /Next project/ })).toHaveAttribute('href', `${basePath}/projects/${next.id}/`);
       await expect(page.getByRole('link', { name: 'All projects' })).toHaveAttribute('href', `${basePath}/`);
+    });
+
+    test('section pictures carry their size and a small copy', async ({ page }) => {
+      await page.goto(`projects/${p.id}/`);
+      const imgs = await page.locator('section figure img').all();
+      for (const img of imgs) {
+        await img.scrollIntoViewIfNeeded();
+        await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBeGreaterThan(0);
+        const [w, h, nw, nh] = [await img.getAttribute('width'), await img.getAttribute('height'), ...(await img.evaluate((e: HTMLImageElement) => [e.naturalWidth, e.naturalHeight]))].map(Number);
+        expect(w).toBeGreaterThan(0);
+        expect(h).toBeGreaterThan(0);
+        expect(Math.abs(w / h / (nw / nh) - 1)).toBeLessThan(0.01);
+        const src = (await img.getAttribute('src')) ?? '';
+        const small = src.replace(/\.webp$/, '-900.webp');
+        if (existsSync(`public/${small.slice(basePath.length + 1)}`)) {
+          expect(await img.getAttribute('srcset')).toContain('-900.webp 900w');
+          expect(await img.getAttribute('sizes')).toBe('(min-width: 768px) 50vw, 100vw');
+        }
+      }
+    });
+
+    test('every section picture has a caption', async ({ page }) => {
+      await page.goto(`projects/${p.id}/`);
+      for (const fig of await page.locator('section figure').all()) {
+        expect((await fig.locator('figcaption').textContent())?.trim()).toBeTruthy();
+      }
+    });
+
+    test('the hero title sits in a header', async ({ page }) => {
+      await page.goto(`projects/${p.id}/`);
+      await expect(page.locator('main header h1')).toHaveCount(1);
+    });
+
+    test('"Jump to the demo" reaches Try it', async ({ page }) => {
+      await page.goto(`projects/${p.id}/`);
+      await page.getByTestId('fact-try-it').click();
+      await expect.poll(() => page.locator('#try-it').evaluate((e) => Math.abs(e.getBoundingClientRect().top))).toBeLessThanOrEqual(2);
     });
 
     test('fits a 375 px phone', async ({ page }) => {
@@ -57,5 +94,9 @@ test('halcyon-somatics embeds the live page', async ({ page }) => {
   const frame = page.locator('#try-it iframe[title="The live HALCYON SOMATICS page"]');
   await expect(frame).toHaveAttribute('src', /\/halcyon\/index\.html$/);
   await expect(page.frameLocator('#try-it iframe').locator('#sec-01-title')).toBeAttached();
-  await expect(page.getByRole('link', { name: 'Visit the live page' })).toHaveAttribute('href', `${basePath}/halcyon/`);
+});
+
+test('halcyon-somatics lists its links in Try it', async ({ page }) => {
+  await page.goto('projects/halcyon-somatics/');
+  await expect(page.locator('#try-it').getByRole('link', { name: 'Visit the live page' })).toHaveAttribute('href', `${basePath}/halcyon/`);
 });

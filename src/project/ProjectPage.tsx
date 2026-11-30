@@ -18,20 +18,20 @@ export function ProjectPage({ project, index, next }: { project: Project; index:
   return (
     <div style={{ backgroundColor: project.colour.tint }} className="min-h-screen text-[var(--text)]">
       <main>
-      <div className="relative">
-        <Poster id={id} loading="eager" className="block h-[60vh] w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80" />
-        <div className="absolute inset-x-0 top-0"><TopBar back /></div>
-        <div className="absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-5 pb-8 md:px-10">
-          <p className="mb-2 text-sm" style={{ color: project.colour.accent }}>{chapterLabel(index, project.date)}</p>
-          <h1 className="text-4xl leading-tight md:text-6xl" style={FONTS[project.font]}>{project.title}</h1>
-          <p className="mt-3 text-lg md:text-2xl">{project.headline}</p>
+        <div className="relative">
+          <Poster id={id} loading="eager" className="block h-[60vh] w-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80" />
+          <div className="absolute inset-x-0 top-0"><TopBar back /></div>
+          <header className="absolute inset-x-0 bottom-0 mx-auto max-w-6xl px-5 pb-8 md:px-10">
+            <p className="mb-2 text-sm" style={{ color: project.colour.accent }}>{chapterLabel(index, project.date)}</p>
+            <h1 className="text-4xl leading-tight md:text-6xl" style={FONTS[project.font]}>{project.title}</h1>
+            <p className="mt-3 text-lg md:text-2xl">{project.headline}</p>
+          </header>
         </div>
-      </div>
         <section className="mx-auto grid max-w-6xl gap-8 px-5 py-10 md:grid-cols-[1fr_18rem] md:gap-14 md:px-10 md:py-14">
           <div className="min-w-0 space-y-4">
             {paragraphs.map((t, i) => (
-              <p key={t} className={i === 0 ? 'text-xl leading-relaxed md:text-2xl' : 'text-base leading-relaxed text-[var(--muted)]'}>{t}</p>
+              <p key={i} className={i === 0 ? 'text-xl leading-relaxed md:text-2xl' : 'text-base leading-relaxed text-[var(--muted)]'}>{t}</p>
             ))}
           </div>
           <Facts project={project} />

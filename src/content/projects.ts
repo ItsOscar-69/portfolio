@@ -69,7 +69,7 @@ export const projects: Project[] = [
     pictures: {
       idea: { src: 'projects/ascii-mirror/cover.webp', alt: 'A person mid-stride, drawn in green ASCII characters on a black background', caption: 'The look: brightness becomes characters, from dots up to @ signs' },
       credit: { src: 'projects/ascii-mirror/pi-camera.webp', alt: 'The black 3D-printed camera mount on the Pi 5 case, with Camera Module 3 slid into it', caption: 'The camera mount I printed, with the camera slid in' },
-      inside: { src: 'projects/ascii-mirror/pi-top.webp', alt: 'The Raspberry Pi 5 in its white and red case, with the AI HAT+ on top', caption: 'The Pi 5 and its AI HAT+ (13 TOPS)' },
+      inside: { src: 'projects/ascii-mirror/pi-top.webp', alt: 'The Raspberry Pi 5 in its white case, with the AI HAT+ on top', caption: 'The Pi 5 and its AI HAT+ (13 TOPS)' },
       timeline: { src: 'projects/ascii-mirror/demo-poster.webp', alt: 'A still from the Windows demo: a figure drawn in neon ASCII on a rainy cyberpunk street at night', caption: 'The Windows demo Claude Code wrote first' },
     },
     demo: 'ascii-mirror',

@@ -14,15 +14,21 @@ export function TryIt({ project }: { project: Project }) {
             loading="lazy"
             className="h-[70vh] w-full rounded border border-[var(--hairline)] bg-black"
           />
-          <p className="mt-4">
-            <a href={withBase('/halcyon/')} className="underline underline-offset-4">Visit the live page</a>
-          </p>
         </div>
       ) : (
         <div>
           <Poster id={project.id} alt={`${project.title} on this site`} className="h-auto w-full rounded border border-[var(--hairline)]" />
           <p className="mt-4 text-[var(--muted)]">The live demo arrives in milestone 3</p>
         </div>
+      )}
+      {project.links && project.links.length > 0 && (
+        <ul className="mt-4 space-y-2">
+          {project.links.map((l) => (
+            <li key={l.href}>
+              <a href={l.href.startsWith('/') ? withBase(l.href) : l.href} className="underline underline-offset-4">{l.label}</a>
+            </li>
+          ))}
+        </ul>
       )}
     </Section>
   );
