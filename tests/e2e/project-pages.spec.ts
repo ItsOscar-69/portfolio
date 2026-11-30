@@ -4,19 +4,7 @@ import { projects } from '../../src/content/projects.ts';
 import { formatMonth, statusLabel } from '../../src/content/format.ts';
 import { basePath } from '../../site.config.mjs';
 import { violations } from './axe.ts';
-import type { Page } from '@playwright/test';
-
-// Scrolls every demo and page effect on the page near the screen, then waits until none is still waiting or loading
-// (a host that is off, failed or has no WebGL has settled too), so the page is measured with its demos loaded.
-async function loadDemos(page: Page) {
-  const hosts = page.locator('[data-demo], [data-page-effect]');
-  for (const host of await hosts.all()) await host.scrollIntoViewIfNeeded();
-  await page.locator('#try-it').scrollIntoViewIfNeeded();
-  await expect.poll(
-    () => hosts.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.demo ?? (e as HTMLElement).dataset.pageEffect).filter((s) => s === 'waiting' || s === 'loading')),
-    { timeout: 120_000 },
-  ).toEqual([]);
-}
+import { loadDemos } from './hosts.ts';
 
 for (const [i, p] of projects.entries()) {
   test.describe(p.id, () => {

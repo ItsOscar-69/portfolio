@@ -1,6 +1,7 @@
 import zlib from 'node:zlib';
 import { test, expect } from './fixtures.ts';
 import type { Page, Response } from '@playwright/test';
+import { hostStates, loadDemos } from './hosts.ts';
 import { projects } from '../../src/content/projects.ts';
 
 // Spec §8.1: "Initial JS is under 250 KB gzipped, excluding three.js, the stage and the effects, which load after
@@ -102,27 +103,24 @@ test.describe('script budget', () => {
         await page.goto(`projects/${p.id}/`, { waitUntil: 'load' });
         const beforeLoad = await rec.done();
         const imageBytes = await images.done();
-        const hosts = page.locator('[data-demo], [data-page-effect]');
-        const status = () => hosts.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.demo ?? (e as HTMLElement).dataset.pageEffect));
         // The hosts start waiting, so for now nothing of theirs has loaded: no three.js and no effect chunk.
-        expect((await status()).every((s) => s === 'waiting'), `hosts at load: ${await status()}`).toBe(true);
+        expect((await hostStates(page)).every((s) => s === 'waiting'), `hosts at load: ${await hostStates(page)}`).toBe(true);
         const idle = recordScripts(page);
         await page.waitForTimeout(1500);
         const stillWaiting = await idle.done();
         expect(beforeLoad.concat(stillWaiting).filter((s) => s.hasThree).map((s) => s.url), 'three.js before a demo is near').toEqual([]);
         expect(beforeLoad.concat(stillWaiting).filter((s) => s.effects.length).map((s) => s.url), 'an effect chunk before it is near').toEqual([]);
-        // Bring every host near; each one leaves waiting and loading.
+        // Bring every host near (the demos, the effects and the model viewer); each ends ready.
         const later = recordScripts(page);
-        for (const host of await hosts.all()) await host.scrollIntoViewIfNeeded();
-        await expect.poll(async () => (await status()).filter((s) => s === 'waiting' || s === 'loading'), { timeout: 120_000 }).toEqual([]);
+        await loadDemos(page);
         const afterLoad = await later.done();
-        const hostCount = (await status()).length;
+        const hostCount = (await hostStates(page)).length;
         const bytes = total(beforeLoad);
         await testInfo.attach('bytes.txt', { body: `JS before load (gzipped): ${bytes}\nJS after, once the demos and effects are near: ${total(afterLoad)}\nimages before load: ${imageBytes}\nhosts: ${hostCount}`, contentType: 'text/plain' });
         expect(bytes).toBeGreaterThan(0);
         expect(bytes).toBeLessThanOrEqual(BUDGET);
         if (p.pageEffect && p.pageEffect !== 'none') expect(afterLoad.some((s) => s.effects.includes(p.pageEffect!)), 'the effect chunk once it is near').toBe(true);
-        if (await page.locator('[data-demo]').count()) expect(afterLoad.filter((s) => s.hasThree).length, 'three.js once a demo is near').toBeGreaterThan(0);
+        if (await page.locator('[data-demo], [data-model]').count()) expect(afterLoad.filter((s) => s.hasThree).length, 'three.js once a demo is near').toBeGreaterThan(0);
       });
     }
   });
