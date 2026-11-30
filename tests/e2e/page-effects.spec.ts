@@ -4,13 +4,16 @@ import { TERMS, TERMS_INTRO } from '../../src/content/halcyon-terms.ts';
 import { violations } from './axe.ts';
 
 // Decrypt Reveal on the HALCYON terms, run with HTML-in-canvas on (html-in-canvas), forced off (no-html-in-canvas) and
-// as this Chromium ships it (default, off on the Pi's Chromium 149). Under Playwright the GPU is SwiftShader, so a
-// test that mounts the effect gets more time.
+// as the browser ships it (default: off on the Pi's Chromium 149, on in Chrome 157 and later), so a test that depends
+// on the API reads its state from the page. Under Playwright the GPU is SwiftShader, so a test that mounts the effect
+// gets more time.
 const HALCYON = 'projects/halcyon-somatics/';
 const terms = (page: Page) => page.getByTestId('halcyon-terms');
 const host = (page: Page) => page.getByTestId('decrypt-host');
 const list = (page: Page) => host(page).locator('ol');
 const LOGGED = 'Decrypt Reveal'; // how the host names the effect in its console.error
+const BOUNDARY = `[page-effect] ${LOGGED} failed, so the plain content shows instead.`; // EffectBoundary's message
+const WATCHDOG = `[page-effect] ${LOGGED} was still loading after 10 s, so the plain content shows instead.`;
 const CHUNKS = '**/_next/static/chunks/**';
 
 function watchErrors(page: Page): string[] {
@@ -18,6 +21,18 @@ function watchErrors(page: Page): string[] {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   return errors;
+}
+
+// Whether Canvas UI draws through HTML-in-canvas in this browser, read as its supportsHtmlInCanvas does: both API
+// functions exist, and the device isn't Android (isHtmlInCanvasBlocked).
+function drawsThroughCanvas(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const ctx = CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>;
+    const canvas = HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
+    const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform;
+    const android = platform === 'Android' || /Android/i.test(navigator.userAgent);
+    return !android && typeof ctx.drawElementImage === 'function' && typeof canvas.requestPaint === 'function';
+  });
 }
 
 // The terms are near the bottom, so the host waits until they come within a screen of the viewport.
@@ -61,9 +76,23 @@ test('Decrypt Reveal mounts on the terms', async ({ page }, testInfo) => {
   await toTerms(page);
   await expect(host(page)).toHaveAttribute('data-page-effect', 'ready', { timeout: 120_000 });
   // With HTML-in-canvas the terms are drawn through a canvas; without it they stay plain HTML under the effect's canvas.
-  if (testInfo.project.name === 'html-in-canvas') await expect(host(page).locator('canvas ol')).toHaveCount(1);
-  else await expect(host(page).locator('canvas ol')).toHaveCount(0);
+  const native = await drawsThroughCanvas(page);
+  if (testInfo.project.name === 'html-in-canvas') expect(native, 'HTML-in-canvas is on in this project').toBe(true);
+  if (testInfo.project.name === 'no-html-in-canvas') expect(native, 'HTML-in-canvas is off in this project').toBe(false);
+  await expect(host(page).locator('canvas ol')).toHaveCount(native ? 1 : 0);
   await expect(list(page)).toBeVisible();
+  // toBeVisible() isn't enough: with HTML-in-canvas the list sits in absolutely placed canvases and keeps its own box
+  // even when the effect's wrapper collapses to 0 px and nothing is painted. So the host and the effect's output canvas
+  // must be as tall as the list.
+  const heights = await host(page).evaluate((el) => ({
+    host: el.getBoundingClientRect().height,
+    list: el.querySelector('ol')!.getBoundingClientRect().height,
+    output: [...el.querySelectorAll('canvas[aria-hidden]')].map((c) => c.getBoundingClientRect().height),
+  }));
+  expect(heights.list, 'the list height').toBeGreaterThan(0);
+  expect(heights.host, 'the host height').toBeGreaterThanOrEqual(heights.list - 1);
+  expect(heights.output, "the effect's output canvas").toHaveLength(1);
+  expect(heights.output[0], "the output canvas's height").toBeGreaterThanOrEqual(heights.list - 1);
   expect(await violations(page)).toEqual([]);
   expect(errors).toEqual([]);
 
@@ -139,6 +168,7 @@ test.describe('an effect that throws', () => {
     await expect(host(page).locator('canvas')).toHaveCount(0);
     await expect(list(page)).toBeVisible();
     expect(errors.filter((e) => e.includes(LOGGED))).toHaveLength(1);
+    expect(errors.filter((e) => e.includes(BOUNDARY)), "the boundary's message").toHaveLength(1);
     // Every WebGL2 context made on the page (the host's check and the effect's) is lost, without leaving the page.
     await expect.poll(() => page.evaluate(() => {
       const made = (window as unknown as { __made: WebGL2RenderingContext[] }).__made;
@@ -159,8 +189,10 @@ test.describe('a failing or cut-off load', () => {
     await toTerms(page);
     await expect(host(page)).toHaveAttribute('data-page-effect', 'failed');
     await expect(list(page)).toBeVisible();
-    // The aborted requests log their own errors; the host logs one that names the effect.
+    // The aborted requests log their own errors; the host logs one that names the effect, from the boundary (so the
+    // 10 s watchdog can't stand in for it).
     expect(errors.filter((e) => e.includes(LOGGED))).toHaveLength(1);
+    expect(errors.filter((e) => e.includes(BOUNDARY)), "the boundary's message").toHaveLength(1);
   });
 
   test('a chunk that never arrives leaves the terms after 10 s', async ({ page }) => {
@@ -175,10 +207,13 @@ test.describe('a failing or cut-off load', () => {
     await expect(host(page)).toHaveAttribute('data-page-effect', 'failed', { timeout: 15_000 });
     await expect(list(page)).toBeVisible();
     expect(errors.filter((e) => e.includes(LOGGED))).toHaveLength(1);
+    expect(errors.filter((e) => e.includes(WATCHDOG)), "the watchdog's message").toHaveLength(1);
     chunk.release();
   });
 
-  test('a reload while the effect loads is silent', async ({ page }) => {
+  // A smoke check that a reload mid-load doesn't hang and reports nothing. It can't catch a broken pagehide rule: on
+  // this Chromium a real reload never lets the old page report the cut-off chunk. The next test is the pin.
+  test('a reload while the effect loads is silent (smoke check: the reload does not hang)', async ({ page }) => {
     test.setTimeout(120_000);
     const errors = watchErrors(page);
     await page.goto(HALCYON);
@@ -193,8 +228,8 @@ test.describe('a failing or cut-off load', () => {
     expect(errors.filter((e) => e.includes(LOGGED))).toEqual([]);
   });
 
-  // A real reload here never lets the old page report the cut-off chunk, so the test above passes with or without the
-  // pagehide rule. This one plays the reload's order by hand: pagehide, then the chunk is cut off.
+  // The pin for the pagehide rule. It plays a reload's order by hand: pagehide, then the chunk is cut off. Neither the
+  // boundary nor the 10 s watchdog may report it.
   test('a chunk cut off after pagehide reports nothing', async ({ page }) => {
     test.setTimeout(120_000);
     const errors = watchErrors(page);
@@ -208,6 +243,28 @@ test.describe('a failing or cut-off load', () => {
     await page.waitForTimeout(12_000); // longer than the host's 10 s watchdog
     expect(errors.filter((e) => e.includes(LOGGED))).toEqual([]);
     await expect(host(page)).toHaveAttribute('data-page-effect', 'loading'); // no status is set either
+    await expect(list(page)).toBeVisible();
+  });
+
+  // The rest of the pin: pageshow (a page brought back from the back-forward cache) clears the flag, so a load cut off
+  // after it is a real failure and is reported. A host loads its chunk once, and the test above has spent it, so this
+  // one cuts off a second load, on a fresh page, after pagehide and pageshow.
+  test('after pageshow, a chunk cut off is reported again', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = watchErrors(page);
+    await page.goto(HALCYON);
+    const chunk = await holdEffectChunk(page);
+    await toTerms(page);
+    await expect(host(page)).toHaveAttribute('data-page-effect', 'loading');
+    await expect.poll(() => chunk.held(), { message: "the effect's chunk is held" }).toBe(1);
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      window.dispatchEvent(new PageTransitionEvent('pageshow'));
+    });
+    chunk.fail();
+    // Well before the 10 s watchdog, so the failure is the boundary's.
+    await expect(host(page)).toHaveAttribute('data-page-effect', 'failed', { timeout: 8_000 });
+    expect(errors.filter((e) => e.includes(BOUNDARY)), "the boundary's message").toHaveLength(1);
     await expect(list(page)).toBeVisible();
   });
 
