@@ -1,22 +1,31 @@
 // The demo stills `tools/posters.mjs --demo` makes (ruling M3-R4): a centred picture of a project's subject for its
-// project page, cropped from a still-mode render of the home page. Task 4's two are rendered by default; an id given
-// after --demo renders only that one.
+// project page. Most are cropped from a still-mode render of the home page; DEAD TIRED's is a screenshot of the live
+// layers demo on its built project page (ruling M3-R12), since no crop of the home page frames that print as the demo
+// box does. A plain --demo renders the default list, Task 4's two (ruling M3-R13); an id given after --demo renders
+// only that one, and DEAD TIRED's renders only when asked for by name.
 export const DEMO_STILLS = {
   'pico-light-show': 'public/projects/pico-light-show/demo-still.webp',
   'ascii-mirror': 'public/projects/ascii-mirror/sweep-drawing.webp',
+  'dead-tired': 'public/projects/dead-tired/demo-still.webp',
 };
+export const DEFAULT_DEMO_STILLS = ['pico-light-show', 'ascii-mirror'];
+// The stills made from a live demo rather than a still-mode crop.
+const LIVE = new Set(['dead-tired']);
 
 // The viewport the stills are rendered at: aspect 1.0, where the strip and the Pi sit at x 0 (ruling M3-R8).
 export const DEMO_VIEWPORT = { width: 1200, height: 1200, deviceScaleFactor: 2 };
 // The still itself: the demo box's 4:3, each side of the subject padded by 25% of its larger dimension.
 export const DEMO_STILL = { aspect: 4 / 3, padding: 0.25, width: 1200, height: 900 };
 
-/** One job per still, for the ids asked for (none: every still in DEMO_STILLS). An unknown id throws. */
+/**
+ * One job per still, for the ids asked for (none: DEFAULT_DEMO_STILLS). `live` says the still is made from the live
+ * demo on the project page, not cropped from still mode. An unknown id throws.
+ */
 export function demoJobs(ids) {
-  const wanted = ids.length ? ids : Object.keys(DEMO_STILLS);
+  const wanted = ids.length ? ids : DEFAULT_DEMO_STILLS;
   return wanted.map((id) => {
     if (!(id in DEMO_STILLS)) throw new Error(`--demo has no still for "${id}"; it knows ${Object.keys(DEMO_STILLS).join(', ')}`);
-    return { id, file: DEMO_STILLS[id] };
+    return { id, file: DEMO_STILLS[id], live: LIVE.has(id) };
   });
 }
 

@@ -3,7 +3,7 @@ import type { Page, Route } from '@playwright/test';
 import { TERMS, TERMS_INTRO } from '../../src/content/halcyon-terms.ts';
 import { violations } from './axe.ts';
 
-// Decrypt Reveal on the HALCYON terms, run with HTML-in-canvas on (html-in-canvas), forced off (no-html-in-canvas) and
+// The page effects, Decrypt Reveal on the HALCYON terms and Peel on the DEAD TIRED design, run with HTML-in-canvas on (html-in-canvas), forced off (no-html-in-canvas) and
 // as the browser ships it (default: off on the Pi's Chromium 149, on in Chrome 157 and later), so a test that depends
 // on the API reads its state from the page. Under Playwright the GPU is SwiftShader, so a test that mounts the effect
 // gets more time.
@@ -58,6 +58,14 @@ async function holdEffectChunk(page: Page) {
   return { release: () => open(true), fail: () => open(false), held: () => held };
 }
 
+// Peel on the DEAD TIRED design, and the skeleton toggle beside it (src/demos/PeelDesign.tsx).
+const DEAD = 'projects/dead-tired/';
+const peelHost = (page: Page) => page.getByTestId('peel-host');
+const designView = (page: Page) => page.getByTestId('design-view');
+const skeletonView = (page: Page) => page.getByTestId('skeleton-view');
+const skeletonToggle = (page: Page) => page.getByRole('button', { name: 'Show the skeleton', exact: true });
+const DESIGN = '[aria-label="The finished DEAD TIRED design"]';
+
 test('the HALCYON terms are real text', async ({ page }) => {
   await page.goto(HALCYON);
   await expect(terms(page).getByRole('heading', { level: 3 })).toHaveText('Terms of installation');
@@ -110,6 +118,102 @@ test('Decrypt Reveal mounts on the terms', async ({ page }, testInfo) => {
   }).toBe(true);
 });
 
+// Review Focus 2: the toggle is the way to see the skeleton wherever Peel does nothing (no HTML-in-canvas, reduced
+// motion, no WebGL), so it is a real button in every browser. axe runs with it pressed and not.
+test('the skeleton toggle works in every browser', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = watchErrors(page);
+  await page.goto(DEAD);
+  const toggle = skeletonToggle(page);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.scrollIntoViewIfNeeded();
+  await expect(designView(page)).toHaveCSS('opacity', '1');
+  await expect(skeletonView(page)).toHaveCSS('opacity', '0');
+  expect(await violations(page), 'axe with the toggle not pressed').toEqual([]);
+
+  // A 400 ms crossfade. The opacity checks below retry: under SwiftShader a busy page can hold a frame back, and a
+  // fixed wait then reads the fade mid-way.
+  for (const view of [designView(page), skeletonView(page)]) {
+    await expect(view).toHaveCSS('transition-property', 'opacity');
+    await expect(view).toHaveCSS('transition-duration', '0.4s');
+  }
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(600); // the crossfade, and some
+  await expect(skeletonView(page), 'the skeleton shows').toHaveCSS('opacity', '1');
+  await expect(designView(page), 'the design fades out').toHaveCSS('opacity', '0');
+  await expect(designView(page)).toHaveJSProperty('inert', true);
+  await expect(skeletonView(page)).toHaveJSProperty('inert', false);
+  expect(await violations(page), 'axe with the toggle pressed').toEqual([]);
+
+  await toggle.focus();
+  await page.keyboard.press('Space');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await page.waitForTimeout(600);
+  await expect(designView(page)).toHaveCSS('opacity', '1');
+  await expect(skeletonView(page)).toHaveCSS('opacity', '0');
+  await expect(skeletonView(page)).toHaveJSProperty('inert', true);
+  await expect(designView(page)).toHaveJSProperty('inert', false);
+  expect(errors).toEqual([]);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('the skeleton toggle works in every browser, by a tap too', async ({ page }) => {
+    await page.goto(DEAD);
+    const toggle = skeletonToggle(page);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.scrollIntoViewIfNeeded();
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+test('Peel mounts on the design', async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors = watchErrors(page);
+  await page.goto(DEAD);
+  await expect(peelHost(page)).toBeAttached();
+  await peelHost(page).scrollIntoViewIfNeeded({ timeout: 15_000 });
+  await expect(peelHost(page)).toHaveAttribute('data-page-effect', 'ready', { timeout: 120_000 });
+  // With HTML-in-canvas the design is drawn through Peel's canvas; without it, it stays plain HTML under Peel's canvas.
+  // Peel mounts both canvases either way, so the design's place is what tells them apart.
+  const native = await drawsThroughCanvas(page);
+  if (testInfo.project.name === 'html-in-canvas') expect(native, 'HTML-in-canvas is on in this project').toBe(true);
+  if (testInfo.project.name === 'no-html-in-canvas') expect(native, 'HTML-in-canvas is off in this project').toBe(false);
+  await expect(peelHost(page).locator(`canvas ${DESIGN}`)).toHaveCount(native ? 1 : 0);
+  await expect(peelHost(page).locator(DESIGN)).toBeVisible();
+  // M3-R17: Peel's wrapper collapses to 0 px with HTML-in-canvas unless it is given a height, and the design keeps its
+  // own box all the same. So the host and Peel's output canvas must be as tall as the design.
+  const heights = await peelHost(page).evaluate((el, design) => ({
+    host: el.getBoundingClientRect().height,
+    design: el.querySelector(design)!.getBoundingClientRect().height,
+    output: [...el.querySelectorAll('canvas[aria-hidden]')].map((c) => c.getBoundingClientRect().height),
+  }), DESIGN);
+  expect(heights.design, 'the design height').toBeGreaterThan(0);
+  expect(heights.host, 'the host height').toBeGreaterThanOrEqual(heights.design - 1);
+  expect(heights.output, "Peel's output canvas").toHaveLength(1);
+  expect(heights.output[0], "the output canvas's height").toBeGreaterThanOrEqual(heights.design - 1);
+  expect(await violations(page)).toEqual([]);
+  expect(errors).toEqual([]);
+
+  // Leaving by "All projects" lets Peel's WebGL2 context go.
+  await peelHost(page).evaluate((el) => {
+    const contexts = [...el.querySelectorAll('canvas')].map((c) => c.getContext('webgl2')).filter((c) => c !== null);
+    (window as unknown as { __effectContexts: WebGL2RenderingContext[] }).__effectContexts = contexts;
+  });
+  expect(await page.evaluate(() => (window as unknown as { __effectContexts: unknown[] }).__effectContexts.length)).toBeGreaterThan(0);
+  await page.getByRole('link', { name: 'All projects' }).click();
+  await expect(page.locator('#opening')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __effectContexts: WebGL2RenderingContext[] }).__effectContexts.every((c) => c.isContextLost())), {
+    message: "Peel's WebGL2 context was released on leaving",
+    timeout: 10_000,
+  }).toBe(true);
+});
+
 test.describe('reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
@@ -120,6 +224,23 @@ test.describe('reduced motion', () => {
     await expect(host(page)).toHaveAttribute('data-page-effect', 'off');
     await expect(host(page).locator('canvas')).toHaveCount(0);
     await expect(list(page)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('reduced motion leaves the design plain', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto(DEAD);
+    await expect(peelHost(page)).toBeAttached();
+    await peelHost(page).scrollIntoViewIfNeeded();
+    await expect(peelHost(page)).toHaveAttribute('data-page-effect', 'off');
+    await expect(peelHost(page).locator('canvas')).toHaveCount(0);
+    await expect(peelHost(page).locator(DESIGN)).toBeVisible();
+
+    await skeletonToggle(page).click();
+    await expect(skeletonToggle(page)).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(600);
+    await expect(skeletonView(page)).toHaveCSS('opacity', '1');
+    await expect(designView(page)).toHaveCSS('opacity', '0');
     expect(errors).toEqual([]);
   });
 });

@@ -15,7 +15,7 @@ const WIDE_SHIFT = 0.53; // wide screens: print centre, as a fraction of the hal
 const WIDE_LIFT = 0.08; // wide screens: raise the stack so the exploded bottom bar stays above the pill
 const DEFAULT_DUST = ['#bca775', '#8c1f25'];
 const HEX = /^#[0-9a-f]{6}$/i;
-const FLAT = 0.7; // the progress from which the stack lies flat and face-on: the pose restShape describes
+const FLAT = 0.7; // the progress from which the stack lies flat and face-on: the pose restShape describes (repeated in src/lib/layers-progress.ts and src/stage/rest-scenes.ts: keep them in step)
 const COPY_MAX = 512; // restShape samples each image layer from a copy of its texture at most this many px across
 const MIN_ALPHA = 128; // a pixel restShape can land on
 // restShape weighs an image layer by its ink area (pixels at MIN_ALPHA or more) and a fill layer by its area times
@@ -24,6 +24,23 @@ const FILL_WEIGHT = 0.035;
 
 // '#rrggbb' as the value that reaches the screen: three would otherwise convert it to linear.
 const raw = (hex) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+
+// Where resize puts the print for an aspect, as factors, because the print's size comes from the manifest: x, its centre
+// as a fraction of the half-width right of centre; lift, how far it is raised, in world units; cap, its largest scale;
+// fit, the share of the half-width it may fill. 'auto' (the default, and anything unknown) is the home page's: on wide
+// screens (above aspect 1.2) a smaller print right of the chapter title, raised clear of the pill; on phones (below 0.8)
+// raised clear of the title; in between, centred. 'centred' is a project page's demo box (rulings M3-R4, R9): the
+// print's centre at the canvas centre at any aspect, uncapped, at 90% of the half-width.
+export function layoutFor(aspect, layout = 'auto') {
+  if (layout === 'centred') return { x: 0, lift: 0, cap: 1, fit: 0.9 };
+  const wide = aspect > 1.2;
+  return {
+    x: wide ? WIDE_SHIFT : 0,
+    lift: aspect < 0.8 ? 0.25 : wide ? WIDE_LIFT : 0, // phones: raise the print clear of the title; wide: clear of the pill
+    cap: wide ? WIDE_SCALE : 1, // wide screens: a smaller print, so it sits right of the big chapter title
+    fit: aspect < 0.8 ? 0.74 : 0.9,
+  };
+}
 
 // How far together the layers are (e: 0 apart, 1 flat) and the stack's tilt and turn, for a progress and pointer.
 function poseAt(progress, pointer) {
@@ -99,6 +116,8 @@ async function loadTexture(url) {
 
 export default {
   name: 'layers',
+  // options.manifest: the layers.json URL. options.progress: the progress its rotation starts posed at (0 by default).
+  // options.layout: 'auto' (the default, the home page's) or 'centred' (a project page's demo box); see layoutFor.
   async create(stage, options = {}) {
     if (!options.manifest) throw new Error('the layers world needs options.manifest');
     const manifest = await loadManifest(options.manifest);
@@ -234,12 +253,10 @@ export default {
         dustUniforms.uScale.value = dpr * (height / 900);
         const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
         const halfW = halfH * camera.aspect;
-        const wide = camera.aspect > 1.2;
-        const lift = camera.aspect < 0.8 ? 0.25 : wide ? WIDE_LIFT : 0; // phones: raise the print clear of the title; wide: clear of the pill
-        const cap = wide ? WIDE_SCALE : 1; // wide screens: a smaller print, so it sits right of the big chapter title
-        stack.scale.setScalar(Math.min(cap, (halfW * (camera.aspect < 0.8 ? 0.74 : 0.9)) / (stackHalfWidth + 0.05), (halfH * 0.9 - lift) / (STACK_HEIGHT / 2)));
+        const { x, lift, cap, fit } = layoutFor(camera.aspect, options.layout);
+        stack.scale.setScalar(Math.min(cap, (halfW * fit) / (stackHalfWidth + 0.05), (halfH * 0.9 - lift) / (STACK_HEIGHT / 2)));
         stack.position.y = lift;
-        stack.position.x = wide ? halfW * WIDE_SHIFT : 0; // wide: push the print right, clear of the bottom-left title
+        stack.position.x = halfW * x; // wide 'auto': pushed right, clear of the bottom-left title
       },
       dispose() {
         parts.forEach((part) => {

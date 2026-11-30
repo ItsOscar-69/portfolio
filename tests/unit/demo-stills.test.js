@@ -39,6 +39,14 @@ it('fills the viewport width when a wide subject sits at its centre', () => {
 it('renders the Pico still and the ASCII drawing by default, and only the ids asked for', () => {
   expect(demoJobs([]).map((j) => j.id)).toEqual(['pico-light-show', 'ascii-mirror']);
   expect(demoJobs([]).map((j) => j.file)).toEqual(['public/projects/pico-light-show/demo-still.webp', 'public/projects/ascii-mirror/sweep-drawing.webp']);
+  expect(demoJobs([]).map((j) => j.live)).toEqual([false, false]);
   expect(demoJobs(['ascii-mirror']).map((j) => j.id)).toEqual(['ascii-mirror']);
   expect(() => demoJobs(['no-such-project'])).toThrow(/no-such-project/);
+});
+
+// Ruling M3-R12: DEAD TIRED's still is made from the live demo on its project page, and only when asked for, so a plain
+// --demo doesn't re-render Task 4's two.
+it('makes the DEAD TIRED still from the live demo, only when asked for', () => {
+  expect(demoJobs(['dead-tired'])).toEqual([{ id: 'dead-tired', file: 'public/projects/dead-tired/demo-still.webp', live: true }]);
+  expect(demoJobs([]).map((j) => j.id)).not.toContain('dead-tired');
 });

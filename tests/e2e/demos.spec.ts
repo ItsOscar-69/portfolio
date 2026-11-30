@@ -261,6 +261,157 @@ test.describe('the Pico light show', () => {
   });
 });
 
+// DEAD TIRED's layers demo (src/demos/LayersDemo.tsx). data-progress is on the demo's root, [data-demo] on the world's
+// box inside it (ruling M3-R2).
+const DEAD = 'projects/dead-tired/';
+const layers = (page: Page) => page.getByTestId('layers-demo');
+const layersBox = (page: Page) => layers(page).locator('[data-demo]');
+const layersPlay = (page: Page) => layers(page).getByRole('button', { name: 'Play', exact: true });
+const skeletonToggle = (page: Page) => page.getByRole('button', { name: 'Show the skeleton', exact: true });
+const progressOf = async (page: Page) => Number(await layers(page).getAttribute('data-progress'));
+// Placed by the demo's picture, its 4:3 box, which is what LayersDemo measures (under reduced motion Play sits below it).
+const centreLayers = (page: Page) => layersBox(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+// Scrolls so the demo's top is `share` of the way down the viewport.
+const layersTopAt = (page: Page, share: number) =>
+  layersBox(page).evaluate((el, s) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight * s), share);
+async function mouseToLayersCentre(page: Page) {
+  const box = (await layersBox(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+test.describe('the DEAD TIRED layers', () => {
+  test('the layers demo comes apart and back together', async ({ page }) => {
+    test.setTimeout(SWIFTSHADER_MS);
+    const errors = watchErrors(page);
+    await page.goto(DEAD);
+    await expect(layers(page)).toBeVisible();
+    await expect(layers(page)).toHaveCSS('touch-action', 'pan-y pinch-zoom'); // milestone 2 ruling R12
+    await centreLayers(page);
+    await expect(layersBox(page)).toHaveAttribute('data-demo', 'ready', { timeout: 120_000 });
+
+    await centreLayers(page);
+    await mouseToLayersCentre(page);
+    await expect.poll(() => progressOf(page), { message: 'flat with the demo centred and the mouse at its centre' }).toBeCloseTo(0.7, 1);
+    await layersTopAt(page, 0.85);
+    await expect.poll(() => progressOf(page), { message: "apart with the demo's top at 85% of the viewport" }).toBeLessThan(0.35);
+    expect(errors).toEqual([]);
+  });
+
+  test('under reduced motion the layers wait for play', async ({ page }) => {
+    test.setTimeout(SWIFTSHADER_MS);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(DEAD);
+    await expect(layersPlay(page)).toHaveAttribute('aria-pressed', 'false');
+    await centreLayers(page);
+    await layersTopAt(page, 0.85);
+    await page.waitForTimeout(500);
+    expect(await progressOf(page), 'held flat while scrolling').toBe(0.7);
+
+    await centreLayers(page); // so Play is on screen and clicking it doesn't scroll
+    await layersPlay(page).click();
+    await expect(layersPlay(page)).toHaveAttribute('aria-pressed', 'true');
+    await layersTopAt(page, 0.85);
+    await expect.poll(() => progressOf(page), { message: 'follows the scroll once played' }).toBeLessThan(0.35);
+    await centreLayers(page);
+    await mouseToLayersCentre(page);
+    await expect.poll(() => progressOf(page), { message: 'flat again with the demo centred' }).toBeCloseTo(0.7, 1);
+  });
+
+  // Rulings M3-R18, R18a: the still stays, and the demo makes no WebGL context, until the visitor first plays it.
+  test('under reduced motion the layers keep their still until play', async ({ page }) => {
+    test.setTimeout(SWIFTSHADER_MS);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const contexts = await countDemoContexts(page);
+    const errors = watchErrors(page);
+    await page.goto(DEAD);
+    await expect(layersPlay(page)).toHaveAttribute('aria-pressed', 'false');
+    await centreLayers(page);
+    await page.waitForTimeout(2000); // long enough for the demo to have loaded had it started
+    await expect(layersBox(page)).toHaveAttribute('data-demo', 'waiting');
+    await expect(layersBox(page).locator('img')).toBeVisible();
+    expect(await contexts(), 'contexts made on the demo canvas before play').toBe(0);
+
+    await layersPlay(page).click();
+    await expect(layersBox(page)).toHaveAttribute('data-demo', 'ready', { timeout: 120_000 });
+    expect(await contexts()).toBeGreaterThan(0);
+    // Pressed again it holds the print flat, and the world it started stays (start only goes false to true).
+    await layersPlay(page).click();
+    await expect(layersPlay(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => progressOf(page)).toBe(0.7);
+    await expect(layersBox(page)).toHaveAttribute('data-demo', 'ready');
+    expect(errors).toEqual([]);
+  });
+
+  test('without WebGL the layers show a still', async ({ page }) => {
+    await blockWebGL(page);
+    const errors = watchErrors(page);
+    await page.goto(DEAD);
+    await centreLayers(page);
+    await expect(layersBox(page)).toHaveAttribute('data-demo', 'no-webgl');
+    await expect(layers(page).getByTestId('needs-webgl')).toBeVisible();
+    await expect(layers(page).getByTestId('needs-webgl')).toHaveText("This demo needs WebGL, so here's a still instead.");
+    await expect(layersBox(page).getByRole('img', { name: 'The finished DEAD TIRED design' })).toBeVisible();
+    await expect(layersBox(page).locator('canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test.describe('a failing or held manifest', () => {
+    test.use({ strictNetwork: false }); // the 404 is the point
+
+    // Review Focus 4.
+    test('a missing manifest leaves the still', async ({ page }) => {
+      test.setTimeout(SWIFTSHADER_MS);
+      const errors = watchErrors(page);
+      await page.route('**/layers.json', (route) => route.fulfill({ status: 404, body: '' }));
+      await page.goto(DEAD);
+      await expect(layers(page)).toBeVisible();
+      await centreLayers(page);
+      await expect(layersBox(page)).toHaveAttribute('data-demo', 'failed', { timeout: 120_000 });
+      await expect(layersBox(page).getByRole('img', { name: 'The finished DEAD TIRED design' })).toBeVisible();
+      await expect(layersBox(page).locator('canvas')).toHaveCSS('opacity', '0'); // faded out, so the still shows
+      expect(errors.filter((e) => e.includes('[demo] The layers demo stopped')), "the demo's one message").toHaveLength(1);
+
+      // The design under it is built into the page, so the skeleton toggle doesn't need the manifest.
+      await skeletonToggle(page).click();
+      await expect(skeletonToggle(page)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('skeleton-view')).toHaveCSS('opacity', '1');
+    });
+  });
+
+  // Review Focus 3. The manifest is held while the world loads; leaving by "All projects" and then letting it through
+  // must log nothing, throw nothing, and let the demo's WebGL context go.
+  test('leaving while the layers load leaves nothing running', async ({ page }) => {
+    test.setTimeout(SWIFTSHADER_MS);
+    const errors = watchErrors(page);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let held = 0;
+    // Every layers.json request waits at the gate, the home page's too if it asks for one.
+    await page.route('**/layers.json', async (route) => {
+      held += 1;
+      await gate;
+      await route.continue().catch(() => {});
+    });
+    await page.goto(DEAD);
+    await expect(layers(page)).toBeVisible();
+    await centreLayers(page);
+    await expect(layersBox(page)).toHaveAttribute('data-demo', 'loading', { timeout: 60_000 });
+    await expect.poll(() => held, { message: 'the manifest is held' }).toBeGreaterThanOrEqual(1);
+    await layersBox(page).locator('canvas').evaluate((c) => { (window as unknown as { __layersCanvas: HTMLCanvasElement }).__layersCanvas = c as HTMLCanvasElement; });
+
+    await page.getByRole('link', { name: 'All projects' }).click();
+    await expect(page.locator('#opening h1')).toBeVisible();
+    release();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __layersCanvas: HTMLCanvasElement }).__layersCanvas.getContext('webgl2')?.isContextLost() ?? true), {
+      message: "the demo's WebGL context is let go once its load settles",
+      timeout: 60_000,
+    }).toBe(true);
+    await page.waitForTimeout(3000); // room for a late error
+    await expect(page.locator('#opening h1')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
 test('the placeholder line is gone', async ({ page }) => {
   for (const path of ['', ...projects.map((p) => `projects/${p.id}/`)]) {
     await page.goto(path);

@@ -22,6 +22,11 @@ import type { RunHandle, WorldInput, WorldName } from './world-runner.ts';
 
 export type DemoStatus = 'waiting' | 'loading' | 'ready' | 'failed' | 'no-webgl';
 
+/** The note under a demo that needs WebGL and can't have it (spec §8.2), shared by every such demo. */
+export function NeedsWebGL() {
+  return <p data-testid="needs-webgl" className="mt-3 text-sm text-[var(--muted)]">This demo needs WebGL, so here&apos;s a still instead.</p>;
+}
+
 /** `still.src` is root-relative, with a leading slash ('/projects/…'); withBase adds the base path. */
 export function WorldCanvas({ world, options, still, input, start = true, className = '' }: {
   world: WorldName;
@@ -115,7 +120,7 @@ export function WorldCanvas({ world, options, still, input, start = true, classN
           {status !== 'no-webgl' && <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 block h-full w-full" />}
         </div>
       </div>
-      {status === 'no-webgl' && <p data-testid="needs-webgl" className="mt-3 text-sm text-[var(--muted)]">This demo needs WebGL, so here&apos;s a still instead.</p>}
+      {status === 'no-webgl' && <NeedsWebGL />}
     </div>
   );
 }
