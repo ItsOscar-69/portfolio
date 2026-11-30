@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.ts';
+import { test, expect, RELEASE_MS } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { projects } from '../../src/content/projects.ts';
@@ -473,7 +473,7 @@ test.describe('the DEAD TIRED layers', () => {
     release();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __layersCanvas: HTMLCanvasElement }).__layersCanvas.getContext('webgl2')?.isContextLost() ?? true), {
       message: "the demo's WebGL context is let go once its load settles",
-      timeout: 60_000,
+      timeout: RELEASE_MS,
     }).toBe(true);
     await page.waitForTimeout(3000); // room for a late error
     await expect(page.locator('#opening h1')).toBeVisible();
@@ -533,7 +533,7 @@ test.describe('the ASCII Mirror model viewer', () => {
     await expect(page.locator('#opening')).toBeVisible();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __modelGl: WebGL2RenderingContext }).__modelGl.isContextLost()), {
       message: "the viewer's WebGL context was released on leaving",
-      timeout: 10_000,
+      timeout: RELEASE_MS,
     }).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -618,7 +618,7 @@ test.describe('the ASCII Mirror model viewer', () => {
     await expect.poll(() => page.evaluate(() => {
       const made = (window as unknown as { __modelContexts: WebGL2RenderingContext[] }).__modelContexts;
       return made.length > 0 && made.every((c) => c.isContextLost());
-    }), { message: "the viewer's WebGL context is let go", timeout: 60_000 }).toBe(true);
+    }), { message: "the viewer's WebGL context is let go", timeout: RELEASE_MS }).toBe(true);
     await page.waitForTimeout(3000); // room for a late error
     await expect(page.locator('#opening h1')).toBeVisible();
     expect(errors).toEqual([]);

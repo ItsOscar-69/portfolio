@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.ts';
+import { test, expect, RELEASE_MS } from './fixtures.ts';
 import type { Page, Route } from '@playwright/test';
 import { TERMS, TERMS_INTRO } from '../../src/content/halcyon-terms.ts';
 import { violations } from './axe.ts';
@@ -160,7 +160,7 @@ test('Decrypt Reveal mounts on the terms', async ({ page }, testInfo) => {
   await expect(page.locator('#opening')).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __effectContexts: WebGL2RenderingContext[] }).__effectContexts.every((c) => c.isContextLost())), {
     message: "the effect's WebGL2 context was released on leaving",
-    timeout: 10_000,
+    timeout: RELEASE_MS,
   }).toBe(true);
 });
 
@@ -262,7 +262,7 @@ test('Peel mounts on the design', async ({ page }, testInfo) => {
   await expect(page.locator('#opening')).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __effectContexts: WebGL2RenderingContext[] }).__effectContexts.every((c) => c.isContextLost())), {
     message: "Peel's WebGL2 context was released on leaving",
-    timeout: 10_000,
+    timeout: RELEASE_MS,
   }).toBe(true);
 });
 
@@ -328,7 +328,7 @@ test('ASCII Sweep swaps the drawing and the photo', async ({ page }, testInfo) =
   await expect(page.locator('#opening')).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __effectContexts: WebGL2RenderingContext[] }).__effectContexts.every((c) => c.isContextLost())), {
     message: "the effect's WebGL2 context was released on leaving",
-    timeout: 10_000,
+    timeout: RELEASE_MS,
   }).toBe(true);
 });
 
@@ -463,7 +463,7 @@ test.describe('an effect that throws', () => {
     await expect.poll(() => page.evaluate(() => {
       const made = (window as unknown as { __made: WebGL2RenderingContext[] }).__made;
       return made.length > 1 && made.every((c) => c.isContextLost());
-    }), { message: "the effect's WebGL2 context was released", timeout: 10_000 }).toBe(true);
+    }), { message: "the effect's WebGL2 context was released", timeout: RELEASE_MS }).toBe(true);
   });
 });
 

@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.ts';
+import { test, expect, RELEASE_MS } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
 // The ASCII Mirror page's webcam mirror. The camera is replaced by a stub: getUserMedia records its constraints and
@@ -125,15 +125,63 @@ test.describe('the webcam mirror', () => {
   test('leaving the page stops the camera', async ({ page }) => {
     const errors = watchErrors(page);
     await stubCamera(page);
+    await watchTeardown(page);
     await page.goto(PAGE);
     await toMirror(page);
     await start(page).click();
     await expect(on(page)).toBeVisible();
     await page.getByRole('link', { name: 'All projects' }).click();
     await expect(page.locator('#ascii-mirror')).toBeAttached();
-    const p = await probe(page);
-    expect(p.made).toBeGreaterThan(0);
-    expect(p.stopped).toBe(p.made);
+    await expect.poll(async () => { const p = await probe(page); return p.made > 0 && p.stopped === p.made; }, { timeout: RELEASE_MS }).toBe(true);
+    // The mirror's own IntersectionObserver is switched off in this test (see watchTeardown), so only dispose() can have
+    // stopped the camera. Its observer is also disconnected and its listeners removed.
+    await expect.poll(async () => {
+      const t = await page.evaluate(() => (window as unknown as { __teardown: Teardown }).__teardown);
+      return { observers: t.observers, disconnected: t.disconnected, added: [...t.added].sort(), removed: [...t.removed].sort() };
+    }, { timeout: RELEASE_MS }).toEqual({ observers: 1, disconnected: 1, added: ['pagehide', 'visibilitychange'], removed: ['pagehide', 'visibilitychange'] });
     expect(errors).toEqual([]);
   });
 });
+
+type Teardown = { observers: number; disconnected: number; added: string[]; removed: string[] };
+
+// Records what the mirror sets up and takes down. createMirror observes its controls (the .mirror element) and adds its
+// visibilitychange and pagehide listeners in the same synchronous run, so everything between that observe() and the end
+// of the run is the mirror's.
+async function watchTeardown(page: Page) {
+  await page.addInitScript(() => {
+    const t = { observers: 0, disconnected: 0, added: [] as string[], removed: [] as string[] };
+    (window as unknown as { __teardown: typeof t }).__teardown = t;
+    const mine = new WeakSet<object>();
+    const listeners = new Map<EventListenerOrEventListenerObject, string>();
+    let capturing = false;
+    const observe = IntersectionObserver.prototype.observe;
+    IntersectionObserver.prototype.observe = function (target: Element) {
+      if (target.classList.contains('mirror')) {
+        mine.add(this);
+        t.observers += 1;
+        capturing = true;
+        queueMicrotask(() => { capturing = false; });
+      }
+      // The observer is never started: when the controls leave the DOM it would stop the camera by itself and hide a
+      // dispose() that doesn't.
+      if (target.classList.contains('mirror')) return undefined;
+      return observe.call(this, target);
+    };
+    const disconnect = IntersectionObserver.prototype.disconnect;
+    IntersectionObserver.prototype.disconnect = function () {
+      if (mine.has(this)) t.disconnected += 1;
+      return disconnect.call(this);
+    };
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type: string, listener: EventListenerOrEventListenerObject, ...rest: unknown[]) {
+      if (capturing && listener && (type === 'visibilitychange' || type === 'pagehide')) { listeners.set(listener, type); t.added.push(type); }
+      return (add as Function).call(this, type, listener, ...rest);
+    };
+    const remove = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.removeEventListener = function (type: string, listener: EventListenerOrEventListenerObject, ...rest: unknown[]) {
+      if (listener && listeners.get(listener) === type) { listeners.delete(listener); t.removed.push(type); }
+      return (remove as Function).call(this, type, listener, ...rest);
+    };
+  });
+}

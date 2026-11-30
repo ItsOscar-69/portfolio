@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.ts';
+import { test, expect, RELEASE_MS } from './fixtures.ts';
 import type { Page, Route } from '@playwright/test';
 
 // Leaving the home page for a project page and coming back with the browser's Back button, all client-side: the next
@@ -78,7 +78,7 @@ test('a stage still loading when you leave never touches the next visit', async 
   // The first stage is torn down on leaving, even though its shape hasn't arrived: its WebGL context is let go.
   await expect.soft.poll(() => page.evaluate(() => (window as unknown as { __firstStage: WebGL2RenderingContext | null }).__firstStage?.isContextLost()), {
     message: 'the first stage released its WebGL context on leaving',
-    timeout: 5_000,
+    timeout: RELEASE_MS,
   }).toBe(true);
 
   await page.goBack();

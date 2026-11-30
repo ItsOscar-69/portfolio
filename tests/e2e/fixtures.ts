@@ -38,4 +38,10 @@ export const test = base.extend<Recorders>({
   ],
 });
 
+// How long a test waits for a WebGL context to be released after leaving a page (or after an effect fails). Under
+// SwiftShader a busy GPU process makes the synchronous WEBGL_lose_context.loseContext() block the page's main thread
+// (12.3 s measured on the Pi after the model viewer's drag), so no page.evaluate can answer before then. A missing
+// release still fails, only later.
+export const RELEASE_MS = 60_000;
+
 export { expect };
